@@ -91,34 +91,52 @@ final class TakeTranscriptionRunner {
         }
     }
 
-    /// 导入一个视频/音频文件：拷贝进新 session 目录当作它唯一的 take，入队后按并发额度提取音轨并转写。
-    /// 拷贝是同步的（本地磁盘，很快），失败时同步返回 nil，成功返回新 session id（供 UI 选中）。
+    /// 导入一个视频/音频文件：新建 session 并立刻在列表里显示（`.queued`），把大文件的**拷贝**
+    /// 挪到后台线程做——一次拖入多个大文件时不再把主线程占死、UI 卡住。拷完再入队按并发额度转写。
+    /// 明显打不开的文件同步返回 nil（不留空 session）；成功返回新 session id（供 UI 选中）。
     @discardableResult
     func importFile(url: URL, store: SessionStore) -> UUID? {
+        // 在 drop 的访问窗口内开启安全作用域，并持有到后台拷贝结束（跨 async 保住读权限）。
         let didAccess = url.startAccessingSecurityScopedResource()
-        defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
+        // 只看元数据、不拷数据的快速可达性检查：坏输入立即 nil，保持"拿不到就不建 session"的契约。
+        guard (try? url.checkResourceIsReachable()) == true else {
+            if didAccess { url.stopAccessingSecurityScopedResource() }
+            return nil
+        }
 
         let newSession = store.create(mode: .offline, source: .importedFile(originalName: url.lastPathComponent))
         let ext = url.pathExtension.isEmpty ? "dat" : url.pathExtension
         let destURL = store.directory(for: newSession.id).appendingPathComponent("source.\(ext)")
 
-        do {
-            try FileManager.default.copyItem(at: url, to: destURL)
-        } catch {
-            logger.error("Failed to copy imported file: \(error, privacy: .public)")
+        guard let take = store.addTake(sessionID: newSession.id, audioFileName: destURL.lastPathComponent) else {
+            if didAccess { url.stopAccessingSecurityScopedResource() }
             store.delete(sessionID: newSession.id)
             return nil
         }
+        let sessionID = newSession.id
+        let takeID = take.id
+        store.updateTake(sessionID: sessionID, takeID: takeID) { $0.status = .queued }
 
-        guard let take = store.addTake(sessionID: newSession.id, audioFileName: destURL.lastPathComponent) else {
-            return nil
+        // 拷贝在后台做（不卡主线程）；拷完再回主线程入队转写。多个文件各自后台拷贝并行进行。
+        Task.detached { [weak self, weak store] in
+            defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
+            guard let self else { return }
+            do {
+                try FileManager.default.copyItem(at: url, to: destURL)
+            } catch {
+                self.logger.error("拷贝导入文件失败：\(error, privacy: .public)")
+                self.onMain { store?.updateTake(sessionID: sessionID, takeID: takeID) { $0.status = .failed(message: "无法读取该文件") } }
+                return
+            }
+            self.onMain {
+                guard let store else { return }
+                self.submit(sessionID: sessionID, takeID: takeID, store: store) {
+                    let (pcm, duration) = try await MediaFileTranscriber.extractPCM16Mono16k(url: destURL)
+                    return (pcm, duration)
+                }
+            }
         }
-
-        submit(sessionID: newSession.id, takeID: take.id, store: store) {
-            let (pcm, duration) = try await MediaFileTranscriber.extractPCM16Mono16k(url: destURL)
-            return (pcm, duration)
-        }
-        return newSession.id
+        return sessionID
     }
 
     // MARK: - 队列调度
