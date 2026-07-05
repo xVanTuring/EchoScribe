@@ -53,6 +53,18 @@ final class SessionStore {
                     break
                 }
             }
+
+            // 曾经把服务端 prompt 泄漏（`language <Lang><asr_text>`）原样存过盘，这里补一次清理
+            for i in record.takes.indices {
+                for j in record.takes[i].segments.indices {
+                    let cleaned = record.takes[i].segments[j].text.strippingASRPromptLeak()
+                    if cleaned != record.takes[i].segments[j].text {
+                        record.takes[i].segments[j].text = cleaned
+                        mutated = true
+                    }
+                }
+            }
+
             if mutated { try? write(record) }
 
             loaded.append(record)

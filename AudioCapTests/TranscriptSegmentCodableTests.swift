@@ -19,3 +19,17 @@ final class TranscriptSegmentCodableTests: XCTestCase {
         XCTAssertEqual(decoded, originals)
     }
 }
+
+final class StringASRPromptLeakTests: XCTestCase {
+    func testStripsLeakedPromptPrefix() {
+        XCTAssertEqual("language Chinese<asr_text>你好，大家好。".strippingASRPromptLeak(), "你好，大家好。")
+    }
+
+    func testLeavesCleanTextUnchanged() {
+        XCTAssertEqual("你好，大家好。".strippingASRPromptLeak(), "你好，大家好。")
+    }
+
+    func testHandlesEmptyString() {
+        XCTAssertEqual("".strippingASRPromptLeak(), "")
+    }
+}

@@ -110,6 +110,23 @@ final class SessionStoreTests: XCTestCase {
         }
     }
 
+    func testLoadAllStripsLeakedASRPromptFromPersistedSegments() {
+        let store1 = makeStore()
+        let session = store1.create(mode: .offline, source: .importedFile(originalName: "clip.mov"))
+        guard let take = store1.addTake(sessionID: session.id, audioFileName: "take-1.wav") else {
+            return XCTFail("expected take")
+        }
+        store1.updateTake(sessionID: session.id, takeID: take.id) {
+            $0.segments = [TranscriptSegment(start: 0, end: 1, text: "language Chinese<asr_text>你好")]
+            $0.status = .done
+        }
+
+        let store2 = makeStore()
+        store2.loadAll()
+
+        XCTAssertEqual(store2.session(session.id)?.takes.first?.segments.first?.text, "你好")
+    }
+
     func testLoadAllSortsByUpdatedAtDescending() {
         let store = makeStore()
         let older = store.create(mode: .offline, source: .liveCapture(processName: "Older"))

@@ -50,6 +50,6 @@ enum OfflineTranscriptionAPI {
         let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
         let text = (obj?["text"] as? String) ?? (String(data: data, encoding: .utf8) ?? "")
         let language = obj?["language"] as? String ?? ""
-        return Result(text: text.trimmingCharacters(in: .whitespacesAndNewlines), language: language)
+        return Result(text: text.strippingASRPromptLeak().trimmingCharacters(in: .whitespacesAndNewlines), language: language)
     }
 }

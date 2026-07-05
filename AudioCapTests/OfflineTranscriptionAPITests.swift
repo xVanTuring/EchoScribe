@@ -30,6 +30,12 @@ final class OfflineTranscriptionAPITests: XCTestCase {
         XCTAssertEqual(result.language, "zh")
     }
 
+    func testStripsLeakedPromptTemplateFromResponse() async throws {
+        MockASRURLProtocol.responses = [.init(statusCode: 200, body: Data(#"{"text":"language Chinese<asr_text>你好，大家好。","language":"zh"}"#.utf8))]
+        let result = try await OfflineTranscriptionAPI.transcribe(wav: Data([1, 2, 3]), config: makeConfig(), session: MockASRURLProtocol.makeSession())
+        XCTAssertEqual(result.text, "你好，大家好。")
+    }
+
     func testThrowsOnHTTPError() async {
         MockASRURLProtocol.responses = [.init(statusCode: 500, body: Data("boom".utf8))]
         do {

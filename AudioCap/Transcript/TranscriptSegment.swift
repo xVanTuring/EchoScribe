@@ -1,5 +1,14 @@
 import Foundation
 
+/// Qwen3-ASR 服务端偶尔会把内部 prompt 模板（`language <Lang><asr_text>`）跟真正的转写结果
+/// 一起吐出来，而不是只返回 `<asr_text>` 之后的内容；两个转录客户端（实时/离线）都要过滤掉这个。
+extension String {
+    func strippingASRPromptLeak() -> String {
+        guard let marker = range(of: "<asr_text>") else { return self }
+        return String(self[marker.upperBound...])
+    }
+}
+
 /// 一段带时间轴的转写文本。由客户端对一段 PCM 切片 + 多次调用转写接口拼出，
 /// 因为后端转写接口本身不返回时间戳。start/end 是相对其所属 take 的时间；
 /// 跨 take 的全局时间轴由 SessionRecord.globalSegments 累加各 take 时长得到。

@@ -128,7 +128,7 @@ final class QwenStreamingClient: AudioSink, @unchecked Sendable {
         if let httpErr = obj["error"] as? String, (resp?.statusCode ?? 200) >= 400 {
             setError("服务端：\(httpErr)"); return
         }
-        let text = obj["text"] as? String ?? ""
+        let text = (obj["text"] as? String ?? "").strippingASRPromptLeak()
         let lang = obj["language"] as? String ?? ""
         onMain {
             self.currentText = text
@@ -149,7 +149,7 @@ final class QwenStreamingClient: AudioSink, @unchecked Sendable {
         let (data, _, _) = syncRequest(req)
         if let data,
            let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
-            let text = obj["text"] as? String
+            let text = (obj["text"] as? String)?.strippingASRPromptLeak()
             let lang = obj["language"] as? String
             onMain {
                 if let text { self.currentText = text }
