@@ -156,9 +156,13 @@ final class QwenStreamingClient: AudioSink, @unchecked Sendable {
     /// 停止录制后调用：等前面 start/chunk/finish 全部串行跑完（本操作排在它们之后），
     /// 用累计到的样本估出这一 take 的时间轴。completion 在主线程回调。
     /// duration 由调用方按落盘 PCM 的真实字节数算出，用来钳制时间轴末尾。
+    ///
+    /// 这里**强引用** self：停止后调用方（采集面板）会立刻收起并释放这个 client（新版录完直接
+    /// 跳到会话详情）。若用 weak self，等这个操作真正跑到时 client 可能已经释放，self 为 nil →
+    /// 草稿字幕算成空、take 落成「完成但无字幕」。本操作是串行队列最后一个，跑完即释放，不会长期留引用。
     func finalize(duration: TimeInterval, completion: @escaping ([TranscriptSegment]) -> Void) {
-        netQueue.addOperation { [weak self] in
-            let segments = self.map { RealtimeTimeline.segments(samples: $0.samples, duration: duration) } ?? []
+        netQueue.addOperation { [self] in
+            let segments = RealtimeTimeline.segments(samples: samples, duration: duration)
             DispatchQueue.main.async { completion(segments) }
         }
     }
