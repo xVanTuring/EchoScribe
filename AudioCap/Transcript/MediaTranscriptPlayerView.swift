@@ -61,8 +61,11 @@ struct MediaTranscriptPlayerView: View {
     private func installTimeObserver() {
         let interval = CMTime(seconds: 0.2, preferredTimescale: 600)
         timeObserver = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { time in
-            currentTime = time.seconds
-            activeSegmentID = transcript.segments.first { currentTime >= $0.start && currentTime < $0.end }?.id
+            // 回调已通过 queue: .main 保证在主线程执行，用 assumeIsolated 告知类型检查器。
+            MainActor.assumeIsolated {
+                currentTime = time.seconds
+                activeSegmentID = transcript.segments.first { currentTime >= $0.start && currentTime < $0.end }?.id
+            }
         }
     }
 
