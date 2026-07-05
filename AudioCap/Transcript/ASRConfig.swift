@@ -35,11 +35,9 @@ final class ASRConfig {
 
     /// 实时（流式）服务基址，例如 http://192.168.31.91:8000
     var realtimeBaseURL: String { didSet { persist() } }
-    /// 离线（vLLM OpenAI）服务基址，例如 http://192.168.31.91:8000
+    /// 离线（整段转写）服务基址，例如 http://192.168.31.91:8000
     var offlineBaseURL: String { didSet { persist() } }
-    /// 离线接口的模型名（请求里的 model 字段），需与服务端 --served-model-name 一致
-    var offlineModel: String { didSet { persist() } }
-    /// 可选 API Key（服务端设置了 VLLM_API_KEY 时填写），空=不鉴权
+    /// 可选 API Key（服务端设置了鉴权时填写），空=不鉴权
     var apiKey: String { didSet { persist() } }
     /// 强制识别语言，空=自动检测。例如 Chinese / English
     var language: String { didSet { persist() } }
@@ -47,7 +45,6 @@ final class ASRConfig {
     private enum Keys {
         static let realtime = "asr.realtimeBaseURL"
         static let offline  = "asr.offlineBaseURL"
-        static let model    = "asr.offlineModel"
         static let apiKey   = "asr.apiKey"
         static let language = "asr.language"
     }
@@ -60,7 +57,6 @@ final class ASRConfig {
         self.defaults = defaults
         realtimeBaseURL = defaults.string(forKey: Keys.realtime) ?? "http://127.0.0.1:8000"
         offlineBaseURL  = defaults.string(forKey: Keys.offline)  ?? "http://127.0.0.1:8000"
-        offlineModel    = defaults.string(forKey: Keys.model)    ?? "Qwen3-ASR-1.7B"
         apiKey          = defaults.string(forKey: Keys.apiKey)   ?? ""
         language        = defaults.string(forKey: Keys.language) ?? ""
     }
@@ -68,7 +64,6 @@ final class ASRConfig {
     private func persist() {
         defaults.set(realtimeBaseURL, forKey: Keys.realtime)
         defaults.set(offlineBaseURL,  forKey: Keys.offline)
-        defaults.set(offlineModel,    forKey: Keys.model)
         defaults.set(apiKey,          forKey: Keys.apiKey)
         defaults.set(language,        forKey: Keys.language)
     }

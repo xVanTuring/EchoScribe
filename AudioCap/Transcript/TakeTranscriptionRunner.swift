@@ -7,9 +7,9 @@ import OSLog
 @Observable
 final class TakeTranscriptionRunner {
 
-    private let config: ASRConfig
     private let logger = Logger(subsystem: kAppSubsystem, category: "TakeTranscriptionRunner")
-    private let session: URLSession
+    /// 离线转写后端（API 格式适配层）；只依赖 OfflineASRBackend 抽象。
+    private let backend: OfflineASRBackend
 
     @ObservationIgnored
     private var tasks: [UUID: Task<Void, Never>] = [:]
@@ -17,15 +17,16 @@ final class TakeTranscriptionRunner {
     /// session 为 nil 时用真实网络配置；测试传一个装了 mock URLProtocol 的 session 进来，
     /// 不打真实的 ASR 服务。
     init(config: ASRConfig, session: URLSession? = nil) {
-        self.config = config
+        let urlSession: URLSession
         if let session {
-            self.session = session
+            urlSession = session
         } else {
             let cfg = URLSessionConfiguration.default
             cfg.timeoutIntervalForRequest = 300
             cfg.timeoutIntervalForResource = 600
-            self.session = URLSession(configuration: cfg)
+            urlSession = URLSession(configuration: cfg)
         }
+        self.backend = QwenASRBackend(config: config, session: urlSession)
     }
 
     /// 开始（或重跑）某个 take 的分片转写。duration 为 nil 时保留 take 现有的 duration
@@ -41,7 +42,7 @@ final class TakeTranscriptionRunner {
         let task = Task { [weak self, weak store] in
             guard let self else { return }
             do {
-                let segments = try await TakeTranscription.run(pcm: pcm, config: self.config, session: self.session) { done, total in
+                let segments = try await TakeTranscription.run(pcm: pcm, backend: self.backend) { done, total in
                     self.onMain {
                         store?.updateTake(sessionID: sessionID, takeID: takeID) { $0.status = .transcribing(done: done, total: total) }
                     }
@@ -73,6 +74,16 @@ final class TakeTranscriptionRunner {
             return
         }
         run(sessionID: sessionID, takeID: take.id, pcm: pcm, duration: nil, store: store)
+    }
+
+    /// 历史里"离线高精度重转"：把整个 session 的每个 take 重新读回音频、走离线接口重转，
+    /// 用带真实时间戳的结果覆盖原来的（实时草稿）时间轴。实时录制的 take 也已把音频落盘，
+    /// 所以同样能重转。
+    func retranscribeOffline(sessionID: UUID, store: SessionStore) {
+        guard let session = store.session(sessionID) else { return }
+        for take in session.takes {
+            retry(sessionID: sessionID, take: take, store: store)
+        }
     }
 
     /// 导入一个视频/音频文件：拷贝进新 session 目录当作它唯一的 take，提取音轨后跑分片转写。

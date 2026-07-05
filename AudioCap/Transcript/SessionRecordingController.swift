@@ -16,6 +16,9 @@ final class SessionRecordingController {
 
     private let store: SessionStore
     private let runner: TakeTranscriptionRunner
+    /// 实时模式下的流式客户端；停止时用它的"自身音频时间"草稿时间轴直接落盘，
+    /// 不跑离线分片转写（离线高精度留给历史里手动重转）。离线模式为 nil。
+    private let realtimeClient: QwenStreamingClient?
     private let logger = Logger(subsystem: kAppSubsystem, category: "SessionRecordingController")
 
     private let lock = NSLock()
@@ -26,9 +29,11 @@ final class SessionRecordingController {
     @ObservationIgnored
     private var currentTakeFileName: String?
 
-    init(mode: TranscriptionMode, processName: String, store: SessionStore, runner: TakeTranscriptionRunner) {
+    init(mode: TranscriptionMode, processName: String, store: SessionStore, runner: TakeTranscriptionRunner,
+         realtimeClient: QwenStreamingClient? = nil) {
         self.store = store
         self.runner = runner
+        self.realtimeClient = realtimeClient
         self.sessionID = store.create(mode: mode, source: .liveCapture(processName: processName)).id
     }
 
@@ -83,6 +88,19 @@ final class SessionRecordingController {
             return
         }
 
-        runner.run(sessionID: sessionID, takeID: takeID, pcm: pcm, duration: duration, store: store)
+        if let realtimeClient {
+            // 实时模式：用流式过程攒下的"自身音频时间"草稿时间轴直接落盘。
+            // 音频也已存盘，用户之后可在历史里"离线高精度重转"覆盖它。
+            store.updateTake(sessionID: sessionID, takeID: takeID) { $0.duration = duration; $0.status = .transcribing(done: 0, total: 1) }
+            realtimeClient.finalize(duration: duration) { [store, sessionID] segments in
+                store.updateTake(sessionID: sessionID, takeID: takeID) {
+                    $0.segments = segments
+                    $0.status = .done
+                }
+            }
+        } else {
+            // 离线模式：整段上传，采用服务端返回的句子级时间戳。
+            runner.run(sessionID: sessionID, takeID: takeID, pcm: pcm, duration: duration, store: store)
+        }
     }
 }

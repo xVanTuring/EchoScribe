@@ -43,12 +43,29 @@ struct MediaTranscriptPlayerView: View {
             }
             .frame(minHeight: 260)
 
-            List(segments) { seg in
-                SegmentRow(segment: seg, isActive: seg.id == activeSegmentID) {
-                    seek(to: seg.start)
+            // 用 ScrollView + LazyVStack 而不是 List：这个视图外层始终嵌在别的滚动容器里
+            // （历史详情的 ScrollView / 新建页的 Form），List 嵌在滚动容器里拿不到有界高度、
+            // 内部不滚动、超出部分会被裁掉够不到。ScrollView 在嵌套时能正常独立滚动。
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(segments) { seg in
+                            SegmentRow(segment: seg, isActive: seg.id == activeSegmentID) {
+                                seek(to: seg.start)
+                            }
+                            .id(seg.id)
+                        }
+                    }
+                }
+                .frame(minHeight: 160, maxHeight: 260)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.quaternary))
+                .onChange(of: activeSegmentID) { _, id in
+                    // 播放到哪句就把哪句滚进视野（只在跨句边界时触发，不打断手动滚动的常态）。
+                    guard let id else { return }
+                    withAnimation(.easeInOut(duration: 0.2)) { proxy.scrollTo(id, anchor: .center) }
                 }
             }
-            .frame(minHeight: 160, maxHeight: 260)
         }
         .task {
             guard urls.count > 1 else { return }
@@ -120,9 +137,12 @@ private struct SegmentRow: View {
                 Text(segment.text)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .contentShape(Rectangle())   // 整行（含留白）都可点，而不只是文字
         }
         .buttonStyle(.plain)
-        .listRowBackground(isActive ? Color.accentColor.opacity(0.15) : Color.clear)
+        .background(isActive ? Color.accentColor.opacity(0.15) : Color.clear)
     }
 
     private func timeLabel(_ t: TimeInterval) -> String {

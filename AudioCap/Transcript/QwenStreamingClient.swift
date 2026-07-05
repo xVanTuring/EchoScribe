@@ -1,13 +1,17 @@
 import Foundation
 import OSLog
 
-/// 实时（流式）转录客户端，对接 `qwen-asr-demo-streaming` 的 HTTP 协议：
-///   POST /api/start                      -> {"session_id": ...}
-///   POST /api/chunk?session_id=<id>      body: 16k/mono/float32 小端裸流 -> {"language","text"}
-///   POST /api/finish?session_id=<id>     -> {"language","text"}(最终)
+/// 实时（流式）转录客户端，对接 Qwen3-ASR 组合服务的流式 HTTP 协议：
+///   POST /v1/stream/start                      -> {"session_id": ...}
+///   POST /v1/stream/chunk?session_id=<id>      body: 16k/mono/float32 小端裸流 -> {"language","text"}
+///   POST /v1/stream/finish?session_id=<id>     -> {"language","text"}(最终)
 ///
 /// 音频回调线程持续推 float32，本类攒够 ~500ms 作为一个 chunk 上传；
 /// 用串行 OperationQueue 保证 start → chunk… → finish 的顺序。
+///
+/// 流式接口本身不返回时间戳（库的固有限制）。本类在推流过程中按"已推流的音频秒数"
+/// 记下每次累计文本的样本，停止时用 RealtimeTimeline 估出一份草稿时间轴（finalize），
+/// 交给 SessionRecordingController 持久化；用户之后可在历史里离线高精度重转覆盖它。
 @Observable
 final class QwenStreamingClient: AudioSink, @unchecked Sendable {
 
@@ -21,24 +25,33 @@ final class QwenStreamingClient: AudioSink, @unchecked Sendable {
     private(set) var lastRoundTripMs: Double = 0
 
     // MARK: 内部
-    private let config: ASRConfig
+    /// 只依赖流式后端抽象；换服务 / 适配 API 改动，注入另一个 conformer 即可。
+    private let backend: StreamingASRBackend
     private let logger = Logger(subsystem: kAppSubsystem, category: "QwenStreamingClient")
-    private let session: URLSession
     private let netQueue = OperationQueue()
     private let lock = NSLock()
     private var pending = Data()
     private var sessionID: String?
     private var finished = false
 
+    // MARK: 草稿时间轴（只在 netQueue 串行访问，无需额外加锁）
+    /// 已成功推流的 float32 字节数，用来换算每条样本对应的音频秒数。
+    private var sentBytes = 0
+    /// 每次拿到累计文本时记一条 (音频秒数, 文本)，停止时喂给 RealtimeTimeline 估时间轴。
+    private var samples: [RealtimeTimeline.Sample] = []
+
     /// 500ms @ 16kHz float32 = 16000 * 0.5 * 4 = 32000 字节
     private let chunkBytes = 32_000
 
-    init(config: ASRConfig) {
-        self.config = config
+    convenience init(config: ASRConfig) {
         let cfg = URLSessionConfiguration.default
         cfg.timeoutIntervalForRequest = 30
         cfg.waitsForConnectivity = false
-        self.session = URLSession(configuration: cfg)
+        self.init(backend: QwenASRBackend(config: config, session: URLSession(configuration: cfg)))
+    }
+
+    init(backend: StreamingASRBackend) {
+        self.backend = backend
         netQueue.maxConcurrentOperationCount = 1
         netQueue.name = "QwenStreamingClient.net"
     }
@@ -79,60 +92,42 @@ final class QwenStreamingClient: AudioSink, @unchecked Sendable {
         netQueue.addOperation { [weak self] in self?.doFinish() }
     }
 
-    // MARK: - 网络（均在 netQueue 串行执行，阻塞式）
+    // MARK: - 网络（均在 netQueue 串行执行，阻塞式；HTTP 格式细节都在 backend 里）
 
     private func doStart() {
-        guard let url = config.realtimeURL("/api/start") else {
-            setError("实时服务地址无效：\(config.realtimeBaseURL)"); return
+        sentBytes = 0
+        samples.removeAll(keepingCapacity: true)
+        do {
+            let sid = try backend.streamStart()
+            lock.lock(); sessionID = sid; lock.unlock()
+            onMain { self.isConnected = true; self.errorMessage = nil }
+            logger.info("streaming session started")
+        } catch {
+            setError(error.localizedDescription)
         }
-        var req = URLRequest(url: url)
-        req.httpMethod = "POST"
-        addAuth(&req)
-
-        let (data, resp, err) = syncRequest(req)
-        if let err {
-            setError("连接实时服务失败：\(err.localizedDescription)"); return
-        }
-        guard let resp, (200..<300).contains(resp.statusCode),
-              let data,
-              let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-              let sid = obj["session_id"] as? String else {
-            setError("/api/start 响应异常（HTTP \(resp?.statusCode ?? -1)）"); return
-        }
-        lock.lock(); sessionID = sid; lock.unlock()
-        onMain { self.isConnected = true; self.errorMessage = nil }
-        logger.info("streaming session started")
     }
 
     private func doChunk(_ body: Data) {
         lock.lock(); let sid = sessionID; let done = finished; lock.unlock()
         guard let sid, !done else { return }
-        guard let url = config.realtimeURL("/api/chunk?session_id=\(sid)") else { return }
-
-        var req = URLRequest(url: url)
-        req.httpMethod = "POST"
-        req.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
-        addAuth(&req)
-        req.httpBody = body
 
         let t0 = CFAbsoluteTimeGetCurrent()
-        let (data, resp, err) = syncRequest(req)
+        let partial: StreamingPartial
+        do {
+            partial = try backend.streamChunk(sessionID: sid, audioFloat32LE: body)
+        } catch {
+            setError(error.localizedDescription); return
+        }
         let rtt = (CFAbsoluteTimeGetCurrent() - t0) * 1000
 
-        if let err {
-            setError("发送音频失败：\(err.localizedDescription)"); return
-        }
-        guard let data,
-              let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return }
+        // 这段音频已发出，累计音频位置前移；记一条样本供停止时估时间轴。
+        sentBytes += body.count
+        let audioOffset = Double(sentBytes / 4) / 16000.0
+        if !partial.text.isEmpty { samples.append(.init(offset: audioOffset, text: partial.text)) }
 
-        if let httpErr = obj["error"] as? String, (resp?.statusCode ?? 200) >= 400 {
-            setError("服务端：\(httpErr)"); return
-        }
-        let text = (obj["text"] as? String ?? "").strippingASRPromptLeak()
-        let lang = obj["language"] as? String ?? ""
         onMain {
-            self.currentText = text
-            self.language = lang
+            self.currentText = partial.text
+            self.language = partial.language
             self.lastRoundTripMs = rtt
         }
     }
@@ -140,44 +135,35 @@ final class QwenStreamingClient: AudioSink, @unchecked Sendable {
     private func doFinish() {
         lock.lock(); let sid = sessionID; finished = true; lock.unlock()
         defer { onMain { self.isConnected = false } }
-        guard let sid, let url = config.realtimeURL("/api/finish?session_id=\(sid)") else { return }
+        guard let sid else { return }
 
-        var req = URLRequest(url: url)
-        req.httpMethod = "POST"
-        addAuth(&req)
-
-        let (data, _, _) = syncRequest(req)
-        if let data,
-           let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
-            let text = (obj["text"] as? String)?.strippingASRPromptLeak()
-            let lang = obj["language"] as? String
-            onMain {
-                if let text { self.currentText = text }
-                if let lang { self.language = lang }
-            }
+        let partial = (try? backend.streamFinish(sessionID: sid)) ?? StreamingPartial(text: "", language: "")
+        // 最终文本覆盖累计文本，记一条落在当前音频末尾的样本。
+        if !partial.text.isEmpty {
+            let audioOffset = Double(sentBytes / 4) / 16000.0
+            samples.append(.init(offset: audioOffset, text: partial.text))
+        }
+        onMain {
+            if !partial.text.isEmpty { self.currentText = partial.text }
+            if !partial.language.isEmpty { self.language = partial.language }
         }
         lock.lock(); sessionID = nil; lock.unlock()
         logger.info("streaming session finished")
     }
 
-    // MARK: - 工具
+    // MARK: - 草稿时间轴
 
-    /// 同步执行请求（在后台 netQueue 线程上阻塞等待）
-    private func syncRequest(_ req: URLRequest) -> (Data?, HTTPURLResponse?, Error?) {
-        let sem = DispatchSemaphore(value: 0)
-        var rData: Data?; var rResp: HTTPURLResponse?; var rErr: Error?
-        let task = session.dataTask(with: req) { d, r, e in
-            rData = d; rResp = r as? HTTPURLResponse; rErr = e; sem.signal()
+    /// 停止录制后调用：等前面 start/chunk/finish 全部串行跑完（本操作排在它们之后），
+    /// 用累计到的样本估出这一 take 的时间轴。completion 在主线程回调。
+    /// duration 由调用方按落盘 PCM 的真实字节数算出，用来钳制时间轴末尾。
+    func finalize(duration: TimeInterval, completion: @escaping ([TranscriptSegment]) -> Void) {
+        netQueue.addOperation { [weak self] in
+            let segments = self.map { RealtimeTimeline.segments(samples: $0.samples, duration: duration) } ?? []
+            DispatchQueue.main.async { completion(segments) }
         }
-        task.resume()
-        sem.wait()
-        return (rData, rResp, rErr)
     }
 
-    private func addAuth(_ req: inout URLRequest) {
-        let key = config.apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !key.isEmpty { req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization") }
-    }
+    // MARK: - 工具
 
     private func setError(_ msg: String) {
         logger.error("\(msg, privacy: .public)")

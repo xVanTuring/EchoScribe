@@ -18,7 +18,7 @@ struct SettingsView: View {
                 } header: {
                     Text("实时转录服务")
                 } footer: {
-                    Text("对应 docker-compose.streaming.yml（qwen-asr-demo-streaming），协议 /api/start·chunk·finish")
+                    Text("流式转写，调用 /v1/stream/start·chunk·finish（无时间戳，用录制时间估草稿字幕）")
                         .font(.caption)
                 }
 
@@ -28,15 +28,10 @@ struct SettingsView: View {
                             .textFieldStyle(.roundedBorder)
                             .autocorrectionDisabled()
                     }
-                    LabeledContent("模型名") {
-                        TextField("Qwen3-ASR-1.7B", text: $config.offlineModel)
-                            .textFieldStyle(.roundedBorder)
-                            .autocorrectionDisabled()
-                    }
                 } header: {
                     Text("离线转录服务")
                 } footer: {
-                    Text("对应 docker-compose.yml（vLLM OpenAI 接口），调用 /v1/audio/transcriptions")
+                    Text("整段转写，调用 /v1/audio/transcriptions，返回句子级时间戳。与实时是同一组合服务时可填同一地址")
                         .font(.caption)
                 }
 

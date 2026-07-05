@@ -199,7 +199,7 @@ struct ProcessSelectionView: View {
         // 音频全靠 onSessionAudio 走 session 落盘 + 事后分片转写。
         realtime = mode == .realtime ? QwenStreamingClient(config: config) : nil
 
-        sessionController = SessionRecordingController(mode: mode, processName: process.name, store: store, runner: runner)
+        sessionController = SessionRecordingController(mode: mode, processName: process.name, store: store, runner: runner, realtimeClient: realtime)
 
         createRecorder()
     }

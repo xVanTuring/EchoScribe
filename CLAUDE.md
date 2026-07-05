@@ -4,14 +4,16 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-A macOS SwiftUI app that captures per-process audio (via Core Audio process taps, macOS 14.4+) and sends it to a self-hosted **Qwen3-ASR** speech recognition service for transcription. It's a fork of [insidegui/AudioCap](https://github.com/insidegui/AudioCap) with the recording UI kept and ASR client code added. Two independent transcription modes exist because they hit two different, mutually-exclusive backend deployments:
+A macOS SwiftUI app that captures per-process audio (via Core Audio process taps, macOS 14.4+) and sends it to a self-hosted **Qwen3-ASR** speech recognition service for transcription. It's a fork of [insidegui/AudioCap](https://github.com/insidegui/AudioCap) with the recording UI kept and ASR client code added. The backend is a single **combined service** (see `../qwen3-asr/API.md`) exposing both endpoints; the app talks to it two ways:
 
-| Mode | Client | Protocol | Backend deployment |
-|---|---|---|---|
-| Realtime | `QwenStreamingClient` | `POST /api/start` · `/api/chunk` · `/api/finish` over raw 16kHz/mono/float32 stream, buffered into ~500ms chunks | `docker-compose.streaming.yml` |
-| Offline | `QwenOfflineClient` | `POST /v1/audio/transcriptions` (multipart, 16-bit WAV), OpenAI-compatible | `docker-compose.yml` |
+| Mode | Endpoints | Timestamps |
+|---|---|---|
+| Realtime | `POST /v1/stream/start` · `/chunk` · `/finish` over raw 16kHz/mono/float32, buffered into ~500ms chunks | none from server → the app estimates a **draft timeline from streamed-audio position** (`RealtimeTimeline`) |
+| Offline | `POST /v1/audio/transcriptions` (multipart, 16-bit WAV) | server returns real **word + sentence** timestamps |
 
-Each mode has its own server base URL, persisted separately in `UserDefaults` via `ASRConfig` — they are configured independently because they run on different hosts/ports.
+A realtime session persists its draft timeline immediately (no offline pass), but still saves the WAV — so history offers a "离线高精度重转" button (`TakeTranscriptionRunner.retranscribeOffline`) that re-runs the offline endpoint to replace the draft with accurate timestamps.
+
+`ASRConfig` keeps a separate base URL for each mode (persisted in `UserDefaults`); they may point at the same combined service or at different hosts. All backend HTTP/format knowledge lives behind the `OfflineASRBackend` / `StreamingASRBackend` protocols in `Transcript/ASRBackend.swift`, whose only implementation is `QwenASRBackend` — adapting to an API change or a different service means writing another conformer, not touching the callers.
 
 The project is generated with **XcodeGen** from `project.yml`; the `.xcodeproj` is not hand-edited.
 
@@ -34,7 +36,13 @@ xcodebuild -project AudioCap.xcodeproj -scheme AudioCap -configuration Debug \
 NOTARIZE=0 ./scripts/package.sh
 ```
 
-Requires `brew install xcodegen`. There is no test target/suite in this project.
+```bash
+# Run the unit test suite (target: AudioCapTests)
+xcodebuild -project AudioCap.xcodeproj -scheme AudioCap -configuration Debug \
+  -destination 'platform=macOS' test
+```
+
+Requires `brew install xcodegen`.
 
 `scripts/package.sh` needs a "Developer ID Application" cert for team `T8F5T6HKG8` in the keychain, and (when notarizing) a `notarytool` keychain profile (default name `noticky-notary`, override with `NOTARY_PROFILE`).
 
@@ -46,19 +54,21 @@ Requires `brew install xcodegen`. There is no test target/suite in this project.
 
 `AudioProcessController` (`ProcessTap/AudioProcessController.swift`) enumerates capturable processes/apps via `AudioObjectID.readProcessList()` and Core Audio process properties, refreshing from `NSWorkspace.runningApplications` changes.
 
-### Decoupling capture from transcription (`Transcript/AudioSink.swift`)
+### Capture → persistence → transcription
 
-`AudioSink` is the seam between recording and ASR: `wantsFloat32` tells `ProcessTapRecorder` which PCM format the resampler should produce (float32 for realtime streaming, int16 for offline WAV), and `sinkStart`/`sinkAudio`/`sinkStop` deliver already-resampled 16kHz mono audio. `AudioResampler` (`AVAudioConverter`-based) does the format/rate conversion. `WAVWriter` (also in `AudioSink.swift`) wraps raw int16 PCM into a WAV file for offline upload.
+`ProcessTapRecorder` always feeds resampled 16kHz mono PCM two ways: to an optional live **`AudioSink`** (`Transcript/AudioSink.swift`; only realtime uses one, for low-latency preview — `wantsFloat32` picks float32 vs int16), and to `onSessionAudio`, which `SessionRecordingController` accumulates and writes to disk as a WAV per take. `AudioResampler` (`AVAudioConverter`) does the conversion; `WAVWriter` (in `AudioSink.swift`) frames raw int16 PCM as WAV.
 
-The two `AudioSink` implementations are `QwenStreamingClient` (serial `OperationQueue` enforcing start→chunk…→finish ordering, buffers audio into 500ms/32000-byte chunks, blocking synchronous requests via `DispatchSemaphore`) and `QwenOfflineClient` (accumulates int16 PCM for the whole recording, WAV-encodes and multipart-uploads on stop). Only one sink is attached to a `ProcessTapRecorder` at a time, set before `start()` and immutable during recording.
+The only live `AudioSink` implementation is **`QwenStreamingClient`** (serial `OperationQueue` enforcing start→chunk…→finish ordering, 500ms/32000-byte chunks, blocking requests via `DispatchSemaphore`). It also records `(streamed-audio-seconds, cumulative-text)` samples during recording and, on stop, calls `finalize(duration:)` → `RealtimeTimeline` to build the draft timeline that `SessionRecordingController` persists into the take.
+
+`SessionStore` is the single source of truth for persisted sessions/takes (`~/Library/Application Support/AudioCap/Sessions/<id>/`). `TakeTranscriptionRunner` drives offline transcription for a take (recording finished in offline mode, imported file, retry, or history re-transcribe): it hands the take's PCM to `TakeTranscription.run`, which uploads the whole WAV once via `OfflineASRBackend.transcribe` and maps the returned `sentences` to `TranscriptSegment`s (falling back to one whole-take segment if the server returns no timestamps).
 
 ### Configuration (`Transcript/ASRConfig.swift`)
 
-`ASRConfig` holds both backend base URLs, the offline model name (must match the server's `--served-model-name`), optional API key, and forced language — all persisted to `UserDefaults` and exposed as derived request URLs (`realtimeURL(_:)`, `offlineTranscriptionsURL`).
+`ASRConfig` holds the two backend base URLs, an optional API key, and a forced language — all persisted to `UserDefaults` and exposed as derived request URLs (`realtimeURL(_:)`, `offlineTranscriptionsURL`).
 
 ### UI flow
 
-`RootView` (permission gate) → `MainView` → `ModeSelectionView` (choose realtime/offline, or open `SettingsView`) → `ProcessSelectionView` (pick a process to capture, Start/Stop) → `TranscriptView` (realtime, with optional `FloatingSubtitlePanel`/`FloatingSubtitleView` overlay) or `OfflineTranscriptView` (offline, shows result after upload completes).
+`RootView` (permission gate) → `MainView` → `ModeSelectionView` (choose realtime/offline, or open `SettingsView`) → `ProcessSelectionView` (pick a process / import a file, Start/Stop) → `TranscriptView` (realtime live preview, with optional `FloatingSubtitlePanel`/`FloatingSubtitleView` overlay) plus `SessionDetailView` (per-take status, cross-take player via `MediaTranscriptPlayerView`, subtitle export, and the realtime→offline re-transcribe button). Persisted sessions are browsable in `SessionListView`.
 
 ## Permissions & entitlements
 

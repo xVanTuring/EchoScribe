@@ -50,6 +50,14 @@ struct SessionDetailView: View {
                     .foregroundStyle(.secondary)
             }
             Spacer()
+            if session.mode == .realtime, isPlayable(session) {
+                Button {
+                    runner.retranscribeOffline(sessionID: session.id, store: store)
+                } label: {
+                    Label("离线高精度重转", systemImage: "wand.and.stars")
+                }
+                .help("实时字幕的时间轴是按录制时间估的草稿；离线重转会用服务端的句子级时间戳覆盖它，更准。")
+            }
             if isPlayable(session) {
                 Menu {
                     Button("导出 SRT 字幕…") { export(session, as: .srt) }

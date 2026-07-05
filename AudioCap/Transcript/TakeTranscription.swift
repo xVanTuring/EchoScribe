@@ -1,29 +1,28 @@
 import Foundation
 
-/// 给一段 16k/mono/int16 PCM 生成带时间轴的 TranscriptSegment 列表：按静音点切片，
-/// 逐片调用 OfflineTranscriptionAPI，拼出时间轴（后端本身不返回时间戳）。
-/// 任何 take 的音频——现场录制的、还是从导入文件提取的——都走这同一个函数。
+/// 给一段 16k/mono/int16 PCM 做离线高精度转写：整段封成 WAV 上传一次，
+/// 直接采用后端返回的句子级时间戳。任何 take 的音频——现场录制的、
+/// 还是从导入文件提取的——都走这同一个函数。后端若没给句子时间戳，退化成整段一条字幕。
+///
+/// 只依赖 `OfflineASRBackend` 抽象，不认具体 API 格式。
 enum TakeTranscription {
     static func run(
         pcm: Data,
-        config: ASRConfig,
-        session: URLSession,
+        backend: OfflineASRBackend,
         onProgress: (Int, Int) -> Void
     ) async throws -> [TranscriptSegment] {
-        let chunks = AudioSegmenter.segments(pcm: pcm)
-        var segments: [TranscriptSegment] = []
+        onProgress(0, 1)
+        try Task.checkCancellation()
 
-        for (index, chunk) in chunks.enumerated() {
-            try Task.checkCancellation()
-            onProgress(index, chunks.count)
+        let wav = WAVWriter.pcm16Mono(pcm, sampleRate: 16000)
+        let result = try await backend.transcribe(wav: wav)
+        onProgress(1, 1)
 
-            let wav = WAVWriter.pcm16Mono(chunk.pcm, sampleRate: 16000)
-            let result = try await OfflineTranscriptionAPI.transcribe(wav: wav, config: config, session: session)
-            if !result.text.isEmpty {
-                segments.append(TranscriptSegment(start: chunk.start, end: chunk.end, text: result.text))
-            }
-        }
+        if !result.segments.isEmpty { return result.segments }
 
-        return segments
+        // 没有句子级时间戳时退化成整段一条（时长按 16k/mono/int16 的字节数算）。
+        guard !result.text.isEmpty else { return [] }
+        let duration = Double(pcm.count / 2) / 16000.0
+        return [TranscriptSegment(start: 0, end: duration, text: result.text)]
     }
 }
