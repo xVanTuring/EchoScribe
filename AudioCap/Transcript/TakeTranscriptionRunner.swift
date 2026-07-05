@@ -66,14 +66,26 @@ final class TakeTranscriptionRunner {
         tasks[takeID] = task
     }
 
-    /// 重试：从磁盘重新读回这个 take 的 WAV，再跑一遍分片转写。
+    /// 重试 / 离线重转：从磁盘读回这个 take 的音频文件，提取 16kHz 单声道再走离线转写。
+    /// take 音频现在是原始质量文件（现场录制的 AAC、或导入的任意格式），统一用
+    /// MediaFileTranscriber 解码提取，跟"导入文件"完全同一条路径。
     func retry(sessionID: UUID, take: TakeRecord, store: SessionStore) {
         let url = store.audioURL(sessionID: sessionID, take: take)
-        guard let wav = try? Data(contentsOf: url), let pcm = WAVWriter.stripHeader(wav) else {
-            store.updateTake(sessionID: sessionID, takeID: take.id) { $0.status = .failed(message: "找不到对应的音频文件") }
-            return
+        // 立刻进入"转写中"，一是给 UI 即时反馈（解码大文件可能要一会儿），
+        // 二是从上一个失败/完成态里切出来，避免观察者误以为已经落定。
+        store.updateTake(sessionID: sessionID, takeID: take.id) { $0.status = .transcribing(done: 0, total: 0) }
+        Task { [weak self, weak store] in
+            guard let self, let store else { return }
+            do {
+                let (pcm, duration) = try await MediaFileTranscriber.extractPCM16Mono16k(url: url)
+                self.onMain { self.run(sessionID: sessionID, takeID: take.id, pcm: pcm, duration: duration, store: store) }
+            } catch {
+                self.logger.error("\(error, privacy: .public)")
+                self.onMain {
+                    store.updateTake(sessionID: sessionID, takeID: take.id) { $0.status = .failed(message: "找不到对应的音频文件") }
+                }
+            }
         }
-        run(sessionID: sessionID, takeID: take.id, pcm: pcm, duration: nil, store: store)
     }
 
     /// 历史里"离线高精度重转"：把整个 session 的每个 take 重新读回音频、走离线接口重转，

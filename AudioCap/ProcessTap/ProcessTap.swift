@@ -179,9 +179,13 @@ final class ProcessTapRecorder {
     /// 音频消费端，仅实时模式用它做低延迟预览（流式协议要 float32）。录制前设置，录制期间锁定。
     var sink: AudioSink?
 
-    /// 16k/mono/int16 裸流回调，所有模式都用它来做 session 持久化 + 事后分片转写，
+    /// 16k/mono/int16 裸流回调（ASR 用）：离线模式攒它整段转写，实时模式只用来算时长。
     /// 跟 sink 是否存在、是什么采样格式无关。
     var onSessionAudio: ((Data) -> Void)?
+
+    /// 会话 take 的持久化音频目标（采集原始采样率/声道，AAC 压缩）。录制前设置。
+    /// 这是给"回放"用的高质量音频，跟 saveToFile 的用户副本、以及 ASR 用的 16kHz 都无关。
+    var sessionAudioURL: URL?
 
     @ObservationIgnored
     private var resampler: AudioResampler?
@@ -204,6 +208,10 @@ final class ProcessTapRecorder {
 
     @ObservationIgnored
     private var currentFile: AVAudioFile?
+
+    /// 持久化 take 的高质量音频文件（AAC）。
+    @ObservationIgnored
+    private var sessionFile: AVAudioFile?
 
     @MainActor
     func start() throws {
@@ -239,6 +247,22 @@ final class ProcessTapRecorder {
             self.currentFile = file
         }
 
+        // 持久化 take 的高质量音频：采集原始采样率/声道，AAC 压缩落盘（回放用；ASR 另走 16kHz）。
+        if let sessionAudioURL {
+            let aacSettings: [String: Any] = [
+                AVFormatIDKey: kAudioFormatMPEG4AAC,
+                AVSampleRateKey: format.sampleRate,
+                AVNumberOfChannelsKey: format.channelCount,
+                AVEncoderBitRateKey: 128_000
+            ]
+            do {
+                self.sessionFile = try AVAudioFile(forWriting: sessionAudioURL, settings: aacSettings, commonFormat: .pcmFormatFloat32, interleaved: format.isInterleaved)
+            } catch {
+                logger.error("Failed to create session audio file: \(error, privacy: .public)")
+                self.sessionFile = nil
+            }
+        }
+
         // Set up resampler if either the live sink or session persistence needs resampled PCM.
         // 采样格式优先看 sink 的需求（实时流式协议要 float32）；没有 sink 时（离线采集）直接产出 int16。
         if sink != nil || onSessionAudio != nil {
@@ -269,6 +293,11 @@ final class ProcessTapRecorder {
                     try currentFile.write(from: buffer)
                 }
 
+                // 持久化 take 的高质量音频（原始采样率，AAC）
+                if let sessionFile = self.sessionFile {
+                    try sessionFile.write(from: buffer)
+                }
+
                 // Feed resampled PCM to the live sink (realtime preview) and/or session persistence
                 if let resampler, let pcmData = resampler.convert(buffer) {
                     sink?.sinkAudio(pcmData)
@@ -295,6 +324,7 @@ final class ProcessTapRecorder {
             guard isRecording else { return }
 
             currentFile = nil
+            sessionFile = nil        // 触发 AVAudioFile 收尾，写完 AAC 文件
             sink?.sinkStop()
             resampler = nil
 

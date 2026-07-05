@@ -122,18 +122,20 @@ final class TakeTranscriptionRunnerTests: XCTestCase {
         XCTAssertEqual(store.session(session.id)?.takes.first?.segments.first?.text, "重试成功")
     }
 
-    func testRetryFailsGracefullyWhenAudioFileMissing() {
+    func testRetryFailsGracefullyWhenAudioFileMissing() async {
         let store = makeStore()
         let runner = makeRunner()
         let session = store.create(mode: .offline, source: .liveCapture(processName: "Test"))
-        guard let take = store.addTake(sessionID: session.id, audioFileName: "does-not-exist.wav") else {
+        guard let take = store.addTake(sessionID: session.id, audioFileName: "does-not-exist.m4a") else {
             return XCTFail("expected take")
         }
 
         runner.retry(sessionID: session.id, take: take, store: store)
 
-        guard case .failed = store.session(session.id)?.takes.first?.status else {
-            return XCTFail("expected failed status for missing audio file")
+        // retry 现在是异步的（从文件解码提取 16kHz），等它落到失败态。
+        let status = await waitUntilSettled(sessionID: session.id, takeID: take.id, store: store)
+        guard case .failed = status else {
+            return XCTFail("expected failed status for missing audio file, got \(String(describing: status))")
         }
     }
 

@@ -41,9 +41,16 @@ final class SessionRecordingController {
     func beginTake() {
         lock.lock(); buffer.removeAll(keepingCapacity: true); lock.unlock()
 
-        let fileName = "take-\(UUID().uuidString).wav"
+        let fileName = "take-\(UUID().uuidString).m4a"
         currentTakeFileName = fileName
         currentTakeID = store.addTake(sessionID: sessionID, audioFileName: fileName)?.id
+    }
+
+    /// 当前 take 的持久化音频文件 URL（原始质量 AAC）。beginTake 之后有效，
+    /// 由调用方在 recorder.start() 前设给 recorder.sessionAudioURL，录制器直接写到这里。
+    var currentTakeAudioURL: URL? {
+        guard let currentTakeFileName else { return nil }
+        return store.directory(for: sessionID).appendingPathComponent(currentTakeFileName)
     }
 
     /// 挂给 ProcessTapRecorder.onSessionAudio，录制期间在后台 IOProc 线程上持续调用。
@@ -77,15 +84,20 @@ final class SessionRecordingController {
         }
 
         let duration = Double(pcm.count / 2) / 16000.0
-        let wav = WAVWriter.pcm16Mono(pcm, sampleRate: 16000)
-        let url = store.directory(for: sessionID).appendingPathComponent(fileName)
-
-        do {
-            try wav.write(to: url)
-        } catch {
-            logger.error("Failed to write take audio: \(error, privacy: .public)")
-            store.updateTake(sessionID: sessionID, takeID: takeID) { $0.status = .failed(message: "音频落盘失败") }
-            return
+        // take 的音频已由录制器以原始质量(AAC)增量写好（recorder.stop() 里收尾）。
+        // 万一 AAC 因采集格式不支持没写成，退回 16kHz WAV 保证这条录音仍可用（音质降级但不丢）。
+        let aacURL = store.directory(for: sessionID).appendingPathComponent(fileName)
+        if !FileManager.default.fileExists(atPath: aacURL.path) {
+            let wavName = aacURL.deletingPathExtension().appendingPathExtension("wav").lastPathComponent
+            do {
+                try WAVWriter.pcm16Mono(pcm, sampleRate: 16000).write(to: store.directory(for: sessionID).appendingPathComponent(wavName))
+                store.updateTake(sessionID: sessionID, takeID: takeID) { $0.audioFileName = wavName }
+                logger.warning("AAC session file missing; fell back to 16kHz WAV")
+            } catch {
+                logger.error("Failed to write fallback take audio: \(error, privacy: .public)")
+                store.updateTake(sessionID: sessionID, takeID: takeID) { $0.status = .failed(message: "音频落盘失败") }
+                return
+            }
         }
 
         if let realtimeClient {

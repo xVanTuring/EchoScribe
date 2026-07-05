@@ -54,7 +54,11 @@ struct ProcessSelectionView: View {
                     } else if let recorder {
                         RecordingView(
                             recorder: recorder,
-                            onStart: { sessionController?.beginTake() },
+                            onStart: {
+                                sessionController?.beginTake()
+                                // 让录制器把这一 take 的原始质量音频直接写到 session 目录（回放用）
+                                recorder.sessionAudioURL = sessionController?.currentTakeAudioURL
+                            },
                             onStartFailed: { sessionController?.discardCurrentTake() },
                             onStop: { sessionController?.finishCurrentTake() }
                         )
