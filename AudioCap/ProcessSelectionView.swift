@@ -9,6 +9,8 @@ private enum OfflineSource: Hashable {
 struct ProcessSelectionView: View {
     let mode: TranscriptionMode
     let config: ASRConfig
+    let store: SessionStore
+    let runner: TakeTranscriptionRunner
     let onChangeMode: () -> Void
     let onOpenSettings: () -> Void
 
@@ -16,9 +18,12 @@ struct ProcessSelectionView: View {
     @State private var tap: ProcessTap?
     @State private var recorder: ProcessTapRecorder?
 
-    // 每个模式各自的客户端（tap 建立时创建一次，跨 recorder 重建复用，保证结果不被清空）
+    // 实时模式的低延迟预览客户端（tap 建立时创建一次，跨 recorder 重建复用，保证结果不被清空）
     @State private var realtime: QwenStreamingClient?
-    @State private var offline: QwenOfflineClient?
+
+    // 跟 tap/recorder 同生命周期：选中新进程/离开页面时重开一个（=新 session）；
+    // 同一进程反复 Start/Stop 都在给它追加新的 take。
+    @State private var sessionController: SessionRecordingController?
 
     @State private var selectedProcess: AudioProcess?
     @State private var saveToFile = false
@@ -47,13 +52,18 @@ struct ProcessSelectionView: View {
                             .font(.headline)
                             .foregroundStyle(.red)
                     } else if let recorder {
-                        RecordingView(recorder: recorder)
-                            .onChange(of: recorder.isRecording) { wasRecording, isRecording in
-                                // 每个 recorder 只录一个文件，停止后重建以便下次重新开始
-                                if wasRecording, !isRecording {
-                                    createRecorder()
-                                }
+                        RecordingView(
+                            recorder: recorder,
+                            onStart: { sessionController?.beginTake() },
+                            onStartFailed: { sessionController?.discardCurrentTake() },
+                            onStop: { sessionController?.finishCurrentTake() }
+                        )
+                        .onChange(of: recorder.isRecording) { wasRecording, isRecording in
+                            // 每个 recorder 只录一个文件，停止后重建以便下次重新开始
+                            if wasRecording, !isRecording {
+                                createRecorder()
                             }
+                        }
 
                         transcriptSection
                     }
@@ -79,7 +89,7 @@ struct ProcessSelectionView: View {
 
     private var importFileSection: some View {
         Section {
-            OfflineFileImportView(config: config)
+            OfflineFileImportView(store: store, runner: runner)
         } header: {
             Text("导入文件转写").font(.headline)
         }
@@ -158,26 +168,23 @@ struct ProcessSelectionView: View {
 
     @ViewBuilder
     private var transcriptSection: some View {
-        switch mode {
-        case .realtime:
-            if let realtime {
-                TranscriptView(client: realtime)
+        if mode == .realtime, let realtime {
+            TranscriptView(client: realtime)
 
-                if recorder?.isRecording == true {
-                    Button {
-                        if subtitlePanel == nil {
-                            subtitlePanel = FloatingSubtitlePanel(client: realtime)
-                        }
-                        subtitlePanel?.show()
-                    } label: {
-                        Label("悬浮字幕", systemImage: "text.bubble")
+            if recorder?.isRecording == true {
+                Button {
+                    if subtitlePanel == nil {
+                        subtitlePanel = FloatingSubtitlePanel(client: realtime)
                     }
+                    subtitlePanel?.show()
+                } label: {
+                    Label("悬浮字幕", systemImage: "text.bubble")
                 }
             }
-        case .offline:
-            if let offline {
-                OfflineTranscriptView(client: offline)
-            }
+        }
+
+        if let sessionController {
+            SessionDetailView(store: store, runner: runner, sessionID: sessionController.sessionID)
         }
     }
 
@@ -188,15 +195,11 @@ struct ProcessSelectionView: View {
         self.tap = newTap
         newTap.activate()
 
-        // 按模式创建对应客户端（一次），供整个会话复用
-        switch mode {
-        case .realtime:
-            realtime = QwenStreamingClient(config: config)
-            offline = nil
-        case .offline:
-            offline = QwenOfflineClient(config: config)
-            realtime = nil
-        }
+        // 实时模式才需要低延迟预览客户端；离线模式不再需要任何 AudioSink，
+        // 音频全靠 onSessionAudio 走 session 落盘 + 事后分片转写。
+        realtime = mode == .realtime ? QwenStreamingClient(config: config) : nil
+
+        sessionController = SessionRecordingController(mode: mode, processName: process.name, store: store, runner: runner)
 
         createRecorder()
     }
@@ -210,9 +213,9 @@ struct ProcessSelectionView: View {
         }() : nil
 
         let newRecorder = ProcessTapRecorder(fileURL: audioFileURL, saveToFile: saveToFile, tap: tap)
-        switch mode {
-        case .realtime: newRecorder.sink = realtime
-        case .offline:  newRecorder.sink = offline
+        newRecorder.sink = realtime
+        newRecorder.onSessionAudio = { [weak sessionController] data in
+            sessionController?.appendAudio(data)
         }
         self.recorder = newRecorder
     }
@@ -222,6 +225,7 @@ struct ProcessSelectionView: View {
         subtitlePanel = nil
         tap = nil
         recorder = nil
+        sessionController = nil
     }
 }
 

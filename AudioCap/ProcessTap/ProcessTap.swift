@@ -176,8 +176,12 @@ final class ProcessTapRecorder {
 
     private(set) var isRecording = false
 
-    /// 音频消费端（实时流式 / 离线整段）。录制前设置，录制期间锁定。
+    /// 音频消费端，仅实时模式用它做低延迟预览（流式协议要 float32）。录制前设置，录制期间锁定。
     var sink: AudioSink?
+
+    /// 16k/mono/int16 裸流回调，所有模式都用它来做 session 持久化 + 事后分片转写，
+    /// 跟 sink 是否存在、是什么采样格式无关。
+    var onSessionAudio: ((Data) -> Void)?
 
     @ObservationIgnored
     private var resampler: AudioResampler?
@@ -235,13 +239,14 @@ final class ProcessTapRecorder {
             self.currentFile = file
         }
 
-        // Set up resampler and start the audio sink (realtime / offline)
-        if let sink {
+        // Set up resampler if either the live sink or session persistence needs resampled PCM.
+        // 采样格式优先看 sink 的需求（实时流式协议要 float32）；没有 sink 时（离线采集）直接产出 int16。
+        if sink != nil || onSessionAudio != nil {
             do {
-                let fmt: AudioResampler.SampleFormat = sink.wantsFloat32 ? .float32 : .int16
+                let fmt: AudioResampler.SampleFormat = (sink?.wantsFloat32 ?? false) ? .float32 : .int16
                 self.resampler = try AudioResampler(sourceFormat: format, sampleFormat: fmt)
-                sink.sinkStart(sampleRate: 16000)
-                logger.info("Audio sink started (float32=\(sink.wantsFloat32, privacy: .public))")
+                sink?.sinkStart(sampleRate: 16000)
+                logger.info("Audio resampler started (float32=\(self.sink?.wantsFloat32 ?? false, privacy: .public))")
             } catch {
                 logger.error("Failed to create resampler: \(error, privacy: .public)")
                 self.resampler = nil
@@ -250,6 +255,7 @@ final class ProcessTapRecorder {
 
         let resampler = self.resampler
         let sink = self.sink
+        let onSessionAudio = self.onSessionAudio
 
         try tap.run(on: queue) { [weak self] inNow, inInputData, inInputTime, outOutputData, inOutputTime in
             guard let self else { return }
@@ -263,10 +269,13 @@ final class ProcessTapRecorder {
                     try currentFile.write(from: buffer)
                 }
 
-                // Feed resampled PCM to the active sink (realtime / offline)
-                if let resampler, let sink,
-                   let pcmData = resampler.convert(buffer) {
-                    sink.sinkAudio(pcmData)
+                // Feed resampled PCM to the live sink (realtime preview) and/or session persistence
+                if let resampler, let pcmData = resampler.convert(buffer) {
+                    sink?.sinkAudio(pcmData)
+                    if let onSessionAudio {
+                        let isFloat32 = sink?.wantsFloat32 ?? false
+                        onSessionAudio(isFloat32 ? PCMFormatConversion.float32ToInt16(pcmData) : pcmData)
+                    }
                 }
             } catch {
                 logger.error("\(error, privacy: .public)")

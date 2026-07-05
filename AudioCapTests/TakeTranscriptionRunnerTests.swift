@@ -1,0 +1,184 @@
+import XCTest
+@testable import AudioCap
+
+final class TakeTranscriptionRunnerTests: XCTestCase {
+    private var tempRoot: URL!
+    private var suiteName: String!
+    private var defaults: UserDefaults!
+
+    override func setUp() {
+        super.setUp()
+        tempRoot = FileManager.default.temporaryDirectory.appendingPathComponent("AudioCapTests-\(UUID().uuidString)", isDirectory: true)
+        suiteName = "AudioCapTests.Runner.\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suiteName)
+    }
+
+    override func tearDown() {
+        try? FileManager.default.removeItem(at: tempRoot)
+        defaults.removePersistentDomain(forName: suiteName)
+        MockASRURLProtocol.reset()
+        super.tearDown()
+    }
+
+    private func makeStore() -> SessionStore { SessionStore(root: tempRoot) }
+
+    private func makeConfig() -> ASRConfig {
+        let config = ASRConfig(defaults: defaults)
+        config.offlineBaseURL = "http://mock.test"
+        return config
+    }
+
+    private func makeRunner() -> TakeTranscriptionRunner {
+        TakeTranscriptionRunner(config: makeConfig(), session: MockASRURLProtocol.makeSession())
+    }
+
+    private func toneData(seconds: Double, sampleRate: Int = 16000) -> Data {
+        var samples = [Int16](repeating: 0, count: Int(seconds * Double(sampleRate)))
+        for i in samples.indices {
+            samples[i] = Int16(20000 * sin(Double(i) * 440 * 2 * .pi / Double(sampleRate)))
+        }
+        return samples.withUnsafeBufferPointer { Data(buffer: $0) }
+    }
+
+    /// 等到某个 take 的状态不再是 .recording/.transcribing（异步任务跑完），超时就返回当前状态。
+    private func waitUntilSettled(sessionID: UUID, takeID: UUID, store: SessionStore, timeout: TimeInterval = 5) async -> TakeStatus? {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if let status = store.session(sessionID)?.takes.first(where: { $0.id == takeID })?.status {
+                switch status {
+                case .transcribing, .recording: break
+                default: return status
+                }
+            }
+            try? await Task.sleep(nanoseconds: 20_000_000)
+        }
+        return store.session(sessionID)?.takes.first(where: { $0.id == takeID })?.status
+    }
+
+    func testRunUpdatesTakeToDoneOnSuccess() async throws {
+        MockASRURLProtocol.responses = [.init(statusCode: 200, body: Data(#"{"text":"识别结果"}"#.utf8))]
+
+        let store = makeStore()
+        let runner = makeRunner()
+        let session = store.create(mode: .offline, source: .liveCapture(processName: "Test"))
+        guard let take = store.addTake(sessionID: session.id, audioFileName: "take-1.wav") else {
+            return XCTFail("expected take")
+        }
+
+        runner.run(sessionID: session.id, takeID: take.id, pcm: toneData(seconds: 5), duration: 5, store: store)
+
+        let status = await waitUntilSettled(sessionID: session.id, takeID: take.id, store: store)
+        guard case .done = status else {
+            return XCTFail("expected done, got \(String(describing: status))")
+        }
+
+        let finalTake = store.session(session.id)?.takes.first
+        XCTAssertEqual(finalTake?.segments.first?.text, "识别结果")
+        XCTAssertEqual(finalTake?.duration ?? -1, 5, accuracy: 0.01)
+    }
+
+    func testRunMarksTakeFailedOnHTTPError() async throws {
+        MockASRURLProtocol.responses = [.init(statusCode: 500, body: Data())]
+
+        let store = makeStore()
+        let runner = makeRunner()
+        let session = store.create(mode: .offline, source: .liveCapture(processName: "Test"))
+        guard let take = store.addTake(sessionID: session.id, audioFileName: "take-1.wav") else {
+            return XCTFail("expected take")
+        }
+
+        runner.run(sessionID: session.id, takeID: take.id, pcm: toneData(seconds: 3), duration: 3, store: store)
+
+        let status = await waitUntilSettled(sessionID: session.id, takeID: take.id, store: store)
+        guard case .failed = status else {
+            return XCTFail("expected failed, got \(String(describing: status))")
+        }
+    }
+
+    func testRetryReadsWAVFromDiskAndSucceeds() async throws {
+        let store = makeStore()
+        let runner = makeRunner()
+        let session = store.create(mode: .offline, source: .liveCapture(processName: "Test"))
+        guard let take = store.addTake(sessionID: session.id, audioFileName: "take-1.wav") else {
+            return XCTFail("expected take")
+        }
+
+        // 模拟 SessionRecordingController.finishCurrentTake 已经把音频落盘过，
+        // 且第一次转写失败了（比如断网），现在要重试。
+        let wav = WAVWriter.pcm16Mono(toneData(seconds: 4), sampleRate: 16000)
+        try wav.write(to: store.audioURL(sessionID: session.id, take: take))
+        store.updateTake(sessionID: session.id, takeID: take.id) {
+            $0.status = .failed(message: "网络错误")
+            $0.duration = 4
+        }
+
+        MockASRURLProtocol.responses = [.init(statusCode: 200, body: Data(#"{"text":"重试成功"}"#.utf8))]
+        runner.retry(sessionID: session.id, take: take, store: store)
+
+        let status = await waitUntilSettled(sessionID: session.id, takeID: take.id, store: store)
+        guard case .done = status else {
+            return XCTFail("expected done after retry, got \(String(describing: status))")
+        }
+        XCTAssertEqual(store.session(session.id)?.takes.first?.segments.first?.text, "重试成功")
+    }
+
+    func testRetryFailsGracefullyWhenAudioFileMissing() {
+        let store = makeStore()
+        let runner = makeRunner()
+        let session = store.create(mode: .offline, source: .liveCapture(processName: "Test"))
+        guard let take = store.addTake(sessionID: session.id, audioFileName: "does-not-exist.wav") else {
+            return XCTFail("expected take")
+        }
+
+        runner.retry(sessionID: session.id, take: take, store: store)
+
+        guard case .failed = store.session(session.id)?.takes.first?.status else {
+            return XCTFail("expected failed status for missing audio file")
+        }
+    }
+
+    func testImportFileCopiesFileAndTranscribes() async throws {
+        let fixtureDir = FileManager.default.temporaryDirectory.appendingPathComponent("AudioCapTests-fixture-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: fixtureDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: fixtureDir) }
+
+        let sourceURL = fixtureDir.appendingPathComponent("fixture-source.wav")
+        try WAVWriter.pcm16Mono(toneData(seconds: 2), sampleRate: 16000).write(to: sourceURL)
+
+        MockASRURLProtocol.responses = [.init(statusCode: 200, body: Data(#"{"text":"叮"}"#.utf8))]
+
+        let store = makeStore()
+        let runner = makeRunner()
+
+        guard let sessionID = runner.importFile(url: sourceURL, store: store) else {
+            return XCTFail("importFile 应该同步返回新 session id")
+        }
+
+        XCTAssertEqual(store.session(sessionID)?.takes.count, 1)
+        let takeID = try XCTUnwrap(store.session(sessionID)?.takes.first?.id)
+
+        let status = await waitUntilSettled(sessionID: sessionID, takeID: takeID, store: store)
+        guard case .done = status else {
+            return XCTFail("expected done, got \(String(describing: status))")
+        }
+
+        let take = try XCTUnwrap(store.session(sessionID)?.takes.first)
+        XCTAssertEqual(take.segments.first?.text, "叮")
+
+        // 原始文件应该被拷贝进 session 目录，而不是复用外部原路径。
+        let copiedURL = store.audioURL(sessionID: sessionID, take: take)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: copiedURL.path))
+        XCTAssertNotEqual(copiedURL, sourceURL)
+    }
+
+    func testImportFileFailsGracefullyWhenSourceMissing() {
+        let store = makeStore()
+        let runner = makeRunner()
+        let missingURL = tempRoot.appendingPathComponent("does-not-exist.mov")
+
+        let sessionID = runner.importFile(url: missingURL, store: store)
+
+        XCTAssertNil(sessionID)
+        XCTAssertTrue(store.sessions.isEmpty, "拷贝失败时不应该留下一个空 session")
+    }
+}

@@ -1,7 +1,7 @@
 import Foundation
 
 /// 转录模式：实时（流式）或离线（整段上传）。
-enum TranscriptionMode: String, CaseIterable, Identifiable {
+enum TranscriptionMode: String, CaseIterable, Identifiable, Codable, Hashable {
     case realtime
     case offline
 
@@ -52,22 +52,25 @@ final class ASRConfig {
         static let language = "asr.language"
     }
 
-    init() {
-        let d = UserDefaults.standard
-        realtimeBaseURL = d.string(forKey: Keys.realtime) ?? "http://127.0.0.1:8000"
-        offlineBaseURL  = d.string(forKey: Keys.offline)  ?? "http://127.0.0.1:8000"
-        offlineModel    = d.string(forKey: Keys.model)    ?? "Qwen3-ASR-1.7B"
-        apiKey          = d.string(forKey: Keys.apiKey)   ?? ""
-        language        = d.string(forKey: Keys.language) ?? ""
+    private let defaults: UserDefaults
+
+    /// defaults 默认用 .standard；测试传一个独立的 UserDefaults(suiteName:) 进来，
+    /// 不然测试会跟单元测试跑在同一个 App 进程里，直接写脏用户真实保存的服务器地址。
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        realtimeBaseURL = defaults.string(forKey: Keys.realtime) ?? "http://127.0.0.1:8000"
+        offlineBaseURL  = defaults.string(forKey: Keys.offline)  ?? "http://127.0.0.1:8000"
+        offlineModel    = defaults.string(forKey: Keys.model)    ?? "Qwen3-ASR-1.7B"
+        apiKey          = defaults.string(forKey: Keys.apiKey)   ?? ""
+        language        = defaults.string(forKey: Keys.language) ?? ""
     }
 
     private func persist() {
-        let d = UserDefaults.standard
-        d.set(realtimeBaseURL, forKey: Keys.realtime)
-        d.set(offlineBaseURL,  forKey: Keys.offline)
-        d.set(offlineModel,    forKey: Keys.model)
-        d.set(apiKey,          forKey: Keys.apiKey)
-        d.set(language,        forKey: Keys.language)
+        defaults.set(realtimeBaseURL, forKey: Keys.realtime)
+        defaults.set(offlineBaseURL,  forKey: Keys.offline)
+        defaults.set(offlineModel,    forKey: Keys.model)
+        defaults.set(apiKey,          forKey: Keys.apiKey)
+        defaults.set(language,        forKey: Keys.language)
     }
 
     // MARK: - 派生 URL

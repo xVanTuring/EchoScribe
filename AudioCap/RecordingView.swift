@@ -3,6 +3,11 @@ import SwiftUI
 @MainActor
 struct RecordingView: View {
     let recorder: ProcessTapRecorder
+    /// 在 recorder.start() 之前 / recorder.stop() 之后同步调用，保证 session take 的
+    /// 起止跟音频回调之间没有时序竞争（不能靠 onChange(of: isRecording) 反应式触发）。
+    var onStart: () -> Void = {}
+    var onStartFailed: () -> Void = {}
+    var onStop: () -> Void = {}
 
     @State private var lastRecordingURL: URL?
 
@@ -12,11 +17,13 @@ struct RecordingView: View {
                 if recorder.isRecording {
                     Button("Stop") {
                         recorder.stop()
+                        onStop()
                     }
                     .id("button")
                 } else {
                     Button("Start") {
-                        handlingErrors { try recorder.start() }
+                        onStart()
+                        handlingErrors(rollback: onStartFailed) { try recorder.start() }
                     }
                     .id("button")
 
@@ -42,10 +49,11 @@ struct RecordingView: View {
         }
     }
 
-    private func handlingErrors(perform block: () throws -> Void) {
+    private func handlingErrors(rollback: () -> Void, perform block: () throws -> Void) {
         do {
             try block()
         } catch {
+            rollback()
             /// "handling" in the function name might not be entirely true 😅
             NSAlert(error: error).runModal()
         }

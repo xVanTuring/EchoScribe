@@ -1,8 +1,8 @@
 import Foundation
 
 /// 单次转写请求的共享实现：把 WAV 数据 multipart 上传到 OpenAI 兼容的
-/// `/v1/audio/transcriptions`。供"录音后离线转写"(QwenOfflineClient)与
-/// "导入文件转写"(MediaFileTranscriber)共用，避免重复拼 multipart body。
+/// `/v1/audio/transcriptions`。被 TakeTranscription 调用（每个分片一次），
+/// 是所有模式的 session 分片转写共用的唯一网络调用点。
 enum OfflineTranscriptionAPI {
     struct Result {
         var text: String

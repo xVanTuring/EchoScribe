@@ -1,17 +1,20 @@
 import Foundation
 
-/// 一段带时间轴的转写文本。导入文件转写时由客户端切片 + 多次调用转写接口拼出，
-/// 因为后端转写接口本身不返回时间戳。
-struct TranscriptSegment: Identifiable, Hashable {
-    let id = UUID()
+/// 一段带时间轴的转写文本。由客户端对一段 PCM 切片 + 多次调用转写接口拼出，
+/// 因为后端转写接口本身不返回时间戳。start/end 是相对其所属 take 的时间；
+/// 跨 take 的全局时间轴由 SessionRecord.globalSegments 累加各 take 时长得到。
+struct TranscriptSegment: Identifiable, Hashable, Codable {
+    let id: UUID
     var start: TimeInterval
     var end: TimeInterval
     var text: String
-}
 
-struct Transcript: Equatable {
-    var segments: [TranscriptSegment]
-    var language: String = ""
+    init(id: UUID = UUID(), start: TimeInterval, end: TimeInterval, text: String) {
+        self.id = id
+        self.start = start
+        self.end = end
+        self.text = text
+    }
 }
 
 /// SRT / VTT 字幕文本生成。

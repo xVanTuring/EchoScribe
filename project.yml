@@ -44,3 +44,28 @@ targets:
         PRODUCT_NAME: "$(TARGET_NAME)"
         SWIFT_EMIT_LOC_STRINGS: "YES"
         SWIFT_VERSION: "5.0"
+
+  AudioCapTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: AudioCapTests
+    dependencies:
+      - target: AudioCap
+    settings:
+      base:
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: T8F5T6HKG8
+        GENERATE_INFOPLIST_FILE: "YES"
+        SWIFT_VERSION: "5.0"
+
+schemes:
+  AudioCap:
+    build:
+      targets:
+        AudioCap: all
+        AudioCapTests: [test]
+    test:
+      config: Debug
+      targets:
+        - AudioCapTests

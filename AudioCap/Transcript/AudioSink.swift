@@ -53,4 +53,18 @@ enum WAVWriter {
         d.append(pcm)
         return d
     }
+
+    /// 从 pcm16Mono 封装的 WAV 字节里还原出裸 PCM 数据（找到 "data" chunk 取其内容）。
+    static func stripHeader(_ wav: Data) -> Data? {
+        let marker = Data("data".utf8)
+        guard let range = wav.range(of: marker) else { return nil }
+        let sizeStart = range.upperBound
+        guard wav.count >= sizeStart + 4 else { return nil }
+        let sizeBytes = wav[sizeStart..<(sizeStart + 4)]
+        let size = sizeBytes.withUnsafeBytes { $0.load(as: UInt32.self) }.littleEndian
+        let dataStart = sizeStart + 4
+        let dataEnd = min(dataStart + Int(size), wav.count)
+        guard dataEnd >= dataStart else { return nil }
+        return wav.subdata(in: dataStart..<dataEnd)
+    }
 }
