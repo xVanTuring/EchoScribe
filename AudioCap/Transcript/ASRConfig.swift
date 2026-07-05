@@ -85,4 +85,14 @@ final class ASRConfig {
     var offlineTranscriptionsURL: URL? {
         URL(string: Self.trimmedBase(offlineBaseURL) + "/v1/audio/transcriptions")
     }
+
+    /// 离线异步转写：提交后立刻返回 task_id，长音频不占着 HTTP 连接干等。
+    var offlineTranscriptionsAsyncURL: URL? {
+        URL(string: Self.trimmedBase(offlineBaseURL) + "/v1/audio/transcriptions/async")
+    }
+
+    /// 异步任务状态轮询 URL：拿 progress / result / error。
+    func taskStatusURL(_ taskID: String) -> URL? {
+        URL(string: Self.trimmedBase(offlineBaseURL) + "/v1/tasks/" + taskID)
+    }
 }

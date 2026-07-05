@@ -78,8 +78,13 @@ struct SessionDetailView: View {
                 Image(systemName: "record.circle.fill").foregroundStyle(.red)
                 Text("录制中…")
             case .transcribing(let done, let total):
-                ProgressView(value: Double(done), total: Double(max(total, 1))).frame(width: 120)
-                Text("转写中 \(done)/\(max(total, 1)) 段")
+                if total > 0 {
+                    ProgressView(value: Double(done), total: Double(total)).frame(width: 120)
+                    Text("转写中 \(Int((Double(done) / Double(total)) * 100))%")
+                } else {
+                    ProgressView().controlSize(.small)
+                    Text("转写中…")
+                }
             case .done:
                 Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
                 Text("完成（\(String(format: "%.1f", take.duration))s）")

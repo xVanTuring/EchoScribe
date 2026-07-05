@@ -81,10 +81,52 @@ final class QwenASRBackendTests: XCTestCase {
         MockASRURLProtocol.responses = [.init(statusCode: 200, body: Data(#"{"text":"ok"}"#.utf8))]
         _ = try await makeBackend { $0.language = "Chinese" }.transcribe(wav: Data([9, 9]))
 
-        let body = try XCTUnwrap(MockASRURLProtocol.receivedBodies.last)
+        // 异步流程：第一条请求是提交的 multipart（含 language），后面是空 body 的轮询。
+        let body = try XCTUnwrap(MockASRURLProtocol.receivedBodies.first)
         let text = String(data: body, encoding: .utf8) ?? ""
         XCTAssertTrue(text.contains("name=\"language\""), text)
         XCTAssertTrue(text.contains("Chinese"), text)
+    }
+
+    func testSubmitsToAsyncEndpointThenPolls() async throws {
+        MockASRURLProtocol.responses = [.init(statusCode: 200, body: Data(#"{"text":"ok"}"#.utf8))]
+        _ = try await makeBackend().transcribe(wav: Data([1]))
+
+        // 至少两步：提交 /async，再轮询 /v1/tasks/{id}。
+        XCTAssertTrue(MockASRURLProtocol.receivedURLPaths.contains { $0.hasSuffix("/v1/audio/transcriptions/async") },
+                      "\(MockASRURLProtocol.receivedURLPaths)")
+        XCTAssertTrue(MockASRURLProtocol.receivedURLPaths.contains { $0.contains("/v1/tasks/") },
+                      "\(MockASRURLProtocol.receivedURLPaths)")
+    }
+
+    func testReportsChunkProgressAcrossPolls() async throws {
+        // 提交后三次轮询：running 1/4 → running 3/4 → done 4/4。
+        MockASRURLProtocol.taskResponses = [
+            .init(statusCode: 200, body: Data(#"{"status":"running","progress":0.25,"completed_chunks":1,"total_chunks":4}"#.utf8)),
+            .init(statusCode: 200, body: Data(#"{"status":"running","progress":0.75,"completed_chunks":3,"total_chunks":4}"#.utf8)),
+            .init(statusCode: 200, body: Data(#"{"status":"done","progress":1.0,"completed_chunks":4,"total_chunks":4,"result":{"text":"最终"}}"#.utf8)),
+        ]
+
+        var progress: [(Int, Int)] = []
+        let result = try await makeBackend().transcribe(wav: Data([1])) { done, total in
+            progress.append((done, total))
+        }
+
+        XCTAssertEqual(result.text, "最终")
+        XCTAssertEqual(progress.map(\.0), [1, 3, 4])
+        XCTAssertEqual(progress.last?.1, 4)
+    }
+
+    func testThrowsWhenTaskFails() async {
+        MockASRURLProtocol.taskResponses = [
+            .init(statusCode: 200, body: Data(#"{"status":"failed","error":"Unsupported language: Klingon"}"#.utf8)),
+        ]
+        do {
+            _ = try await makeBackend().transcribe(wav: Data([1]))
+            XCTFail("expected throw")
+        } catch {
+            XCTAssertTrue("\(error)".contains("Klingon"), "\(error)")
+        }
     }
 
     func testRequestIncludesBearerAuthWhenAPIKeySet() async throws {

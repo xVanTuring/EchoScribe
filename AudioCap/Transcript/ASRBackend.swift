@@ -17,8 +17,18 @@ struct StreamingPartial {
 
 /// 离线（整段）转写后端。想换 API 格式 / 适配服务端改动 / 兼容别家服务，
 /// 只需要再写一个 conformer，`TakeTranscription` 等调用方完全不动。
+///
+/// `onProgress(completed, total)` 报告已处理 / 总分块数（后端逐块转写长音频时推进）；
+/// `total` 为 0 表示还没拿到分块信息（提交中 / 排队中），此时是不确定进度。
 protocol OfflineASRBackend {
-    func transcribe(wav: Data) async throws -> TranscriptionResult
+    func transcribe(wav: Data, onProgress: @escaping (_ completed: Int, _ total: Int) -> Void) async throws -> TranscriptionResult
+}
+
+extension OfflineASRBackend {
+    /// 不关心进度的便捷调用（测试 / 简单调用方用）。
+    func transcribe(wav: Data) async throws -> TranscriptionResult {
+        try await transcribe(wav: wav) { _, _ in }
+    }
 }
 
 /// 流式转写后端：只封装三个端点的"请求构造 + 响应解析"，攒批 / 排序 / 估时间轴 / UI 状态
@@ -41,10 +51,36 @@ struct QwenASRBackend: OfflineASRBackend, StreamingASRBackend {
     let config: ASRConfig
     let session: URLSession
 
-    // MARK: - 离线
+    // MARK: - 离线（异步任务：提交 → 轮询）
 
-    func transcribe(wav: Data) async throws -> TranscriptionResult {
-        guard let url = config.offlineTranscriptionsURL else {
+    /// 轮询间隔。服务端逐块转写，进度按块推进，1 秒足够跟上又不刷爆请求。
+    private static let pollInterval: Duration = .seconds(1)
+
+    /// 提交整段 WAV 走异步接口拿 task_id，再轮询 `/v1/tasks/{id}` 直到 done/failed。
+    /// 长音频（几十分钟）不再占着一个 HTTP 连接干等，也不吃单请求超时；轮询中报告分块进度。
+    func transcribe(wav: Data, onProgress: @escaping (_ completed: Int, _ total: Int) -> Void) async throws -> TranscriptionResult {
+        let taskID = try await submitAsync(wav: wav)
+
+        while true {
+            try Task.checkCancellation()
+            let poll = try await pollTask(taskID)
+            onProgress(poll.completed, poll.total)
+
+            switch poll.status {
+            case "done":
+                guard let result = poll.result else { throw "任务已完成但未返回结果" }
+                return Self.parseTranscription(result)
+            case "failed":
+                throw "转写失败：\(poll.error ?? "未知错误")"
+            default: // pending / running
+                try await Task.sleep(for: Self.pollInterval)
+            }
+        }
+    }
+
+    /// 提交异步转写任务，返回 task_id。
+    private func submitAsync(wav: Data) async throws -> String {
+        guard let url = config.offlineTranscriptionsAsyncURL else {
             throw "离线服务地址无效：\(config.offlineBaseURL)"
         }
 
@@ -74,20 +110,54 @@ struct QwenASRBackend: OfflineASRBackend, StreamingASRBackend {
         let (data, resp) = try await session.data(for: req)
         guard let http = resp as? HTTPURLResponse else { throw "无 HTTP 响应" }
         guard (200..<300).contains(http.statusCode) else {
-            let msg = String(data: data, encoding: .utf8) ?? ""
-            throw "HTTP \(http.statusCode) \(msg)"
+            throw "HTTP \(http.statusCode) \(String(data: data, encoding: .utf8) ?? "")"
         }
-        return Self.parseTranscription(data)
+        guard let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let taskID = obj["task_id"] as? String, !taskID.isEmpty else {
+            throw "/v1/audio/transcriptions/async 响应异常（缺少 task_id）"
+        }
+        return taskID
     }
 
-    /// 解析 `/v1/audio/transcriptions` 的响应体：text / language / 句子级时间戳。
-    static func parseTranscription(_ data: Data) -> TranscriptionResult {
-        let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-        let text = (obj?["text"] as? String) ?? (String(data: data, encoding: .utf8) ?? "")
-        let language = obj?["language"] as? String ?? ""
+    /// 一次任务状态轮询的解析结果。
+    private struct TaskPoll {
+        var status: String
+        var completed: Int
+        var total: Int
+        var result: [String: Any]?
+        var error: String?
+    }
+
+    /// 查询一次 `/v1/tasks/{id}`。
+    private func pollTask(_ taskID: String) async throws -> TaskPoll {
+        guard let url = config.taskStatusURL(taskID) else { throw "离线服务地址无效：\(config.offlineBaseURL)" }
+        var req = URLRequest(url: url)
+        addAuth(&req)
+
+        let (data, resp) = try await session.data(for: req)
+        guard let http = resp as? HTTPURLResponse else { throw "无 HTTP 响应" }
+        guard (200..<300).contains(http.statusCode) else {
+            throw "HTTP \(http.statusCode) \(String(data: data, encoding: .utf8) ?? "")"
+        }
+        guard let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+            throw "/v1/tasks 响应异常"
+        }
+        return TaskPoll(
+            status: obj["status"] as? String ?? "",
+            completed: (obj["completed_chunks"] as? NSNumber)?.intValue ?? 0,
+            total: (obj["total_chunks"] as? NSNumber)?.intValue ?? 0,
+            result: obj["result"] as? [String: Any],
+            error: obj["error"] as? String
+        )
+    }
+
+    /// 解析转写结果对象（同步/异步接口的 `result` 结构一致）：text / language / 句子级时间戳。
+    static func parseTranscription(_ obj: [String: Any]) -> TranscriptionResult {
+        let text = (obj["text"] as? String) ?? ""
+        let language = obj["language"] as? String ?? ""
 
         // 句子级时间戳：[{"text","start","end"}, ...]，start/end 单位秒。
-        let sentences = (obj?["sentences"] as? [[String: Any]]) ?? []
+        let sentences = (obj["sentences"] as? [[String: Any]]) ?? []
         let segments: [TranscriptSegment] = sentences.compactMap { s in
             guard let raw = s["text"] as? String else { return nil }
             let cleaned = raw.strippingASRPromptLeak().trimmingCharacters(in: .whitespacesAndNewlines)

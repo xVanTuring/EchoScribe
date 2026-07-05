@@ -9,7 +9,7 @@ A macOS SwiftUI app that captures per-process audio (via Core Audio process taps
 | Mode | Endpoints | Timestamps |
 |---|---|---|
 | Realtime | `POST /v1/stream/start` · `/chunk` · `/finish` over raw 16kHz/mono/float32, buffered into ~500ms chunks | none from server → the app estimates a **draft timeline from streamed-audio position** (`RealtimeTimeline`) |
-| Offline | `POST /v1/audio/transcriptions` (multipart, 16-bit WAV) | server returns real **word + sentence** timestamps |
+| Offline | `POST /v1/audio/transcriptions/async` (multipart, 16-bit WAV) → returns a `task_id`, then poll `GET /v1/tasks/{id}` (~1s) for chunk **progress** and the result | server returns real **word + sentence** timestamps |
 
 A realtime session persists its draft timeline immediately (no offline pass), but still saves the WAV — so history offers a "离线高精度重转" button (`TakeTranscriptionRunner.retranscribeOffline`) that re-runs the offline endpoint to replace the draft with accurate timestamps.
 
@@ -60,11 +60,11 @@ The persisted take audio and the ASR audio are deliberately **different quality*
 
 The only live `AudioSink` implementation is **`QwenStreamingClient`** (serial `OperationQueue` enforcing start→chunk…→finish ordering, 500ms/32000-byte chunks, blocking requests via `DispatchSemaphore`). It also records `(streamed-audio-seconds, cumulative-text)` samples during recording and, on stop, calls `finalize(duration:)` → `RealtimeTimeline` to build the draft timeline that `SessionRecordingController` persists into the take.
 
-`SessionStore` is the single source of truth for persisted sessions/takes (`~/Library/Application Support/AudioCap/Sessions/<id>/`). `TakeTranscriptionRunner` drives offline transcription for a take (recording finished in offline mode, imported file, retry, or history re-transcribe): it hands the take's PCM to `TakeTranscription.run`, which uploads the whole WAV once via `OfflineASRBackend.transcribe` and maps the returned `sentences` to `TranscriptSegment`s (falling back to one whole-take segment if the server returns no timestamps).
+`SessionStore` is the single source of truth for persisted sessions/takes (`~/Library/Application Support/AudioCap/Sessions/<id>/`). `TakeTranscriptionRunner` drives offline transcription for a take (recording finished in offline mode, imported file, retry, or history re-transcribe): it hands the take's PCM to `TakeTranscription.run`, which calls `OfflineASRBackend.transcribe` and maps the returned `sentences` to `TranscriptSegment`s (falling back to one whole-take segment if the server returns no timestamps). `QwenASRBackend.transcribe` implements this as an **async task**: submit the whole WAV to `/v1/audio/transcriptions/async` for a `task_id`, then poll `/v1/tasks/{id}` every ~1s until `done`/`failed` — so a long take never holds one HTTP connection open (no request-timeout risk) and each poll's `completed_chunks`/`total_chunks` flows up through `onProgress` into `TakeStatus.transcribing(done:total:)` for a real progress bar. Polling stops on `Task` cancellation.
 
 ### Configuration (`Transcript/ASRConfig.swift`)
 
-`ASRConfig` holds the two backend base URLs, an optional API key, and a forced language — all persisted to `UserDefaults` and exposed as derived request URLs (`realtimeURL(_:)`, `offlineTranscriptionsURL`).
+`ASRConfig` holds the two backend base URLs, an optional API key, and a forced language — all persisted to `UserDefaults` and exposed as derived request URLs (`realtimeURL(_:)`, `offlineTranscriptionsAsyncURL`, `taskStatusURL(_:)`).
 
 ### UI flow
 

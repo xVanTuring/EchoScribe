@@ -9,14 +9,14 @@ enum TakeTranscription {
     static func run(
         pcm: Data,
         backend: OfflineASRBackend,
-        onProgress: (Int, Int) -> Void
+        onProgress: @escaping (Int, Int) -> Void
     ) async throws -> [TranscriptSegment] {
-        onProgress(0, 1)
+        onProgress(0, 0)
         try Task.checkCancellation()
 
         let wav = WAVWriter.pcm16Mono(pcm, sampleRate: 16000)
-        let result = try await backend.transcribe(wav: wav)
-        onProgress(1, 1)
+        // 进度直接来自后端异步任务的分块推进（已处理块 / 总块）。
+        let result = try await backend.transcribe(wav: wav, onProgress: onProgress)
 
         if !result.segments.isEmpty { return result.segments }
 
