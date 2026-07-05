@@ -1,0 +1,46 @@
+# XcodeGen 工程描述。生成： cd /Users/xvan/agent-home/AudioCap && xcodegen generate
+# 用 glob 自动纳入 AudioCap/ 下所有 .swift，新增文件无需手改 pbxproj。
+name: AudioCap
+options:
+  deploymentTarget:
+    macOS: "14.4"
+  createIntermediateGroups: true
+  minimumXcodeGenVersion: "2.40.0"
+settings:
+  base:
+    ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: "YES"
+targets:
+  AudioCap:
+    type: application
+    platform: macOS
+    # 保留原有 xcconfig：bundle id、版本号、以及关键的 -D ENABLE_TCC_SPI（权限 TCC 私有 API）
+    configFiles:
+      Debug: AudioCap/Config/Main.xcconfig
+      Release: AudioCap/Config/Main.xcconfig
+    sources:
+      - path: AudioCap
+        excludes:
+          - "Info.plist"
+          - "AudioCap.entitlements"
+          - "Config/Main.xcconfig"
+    settings:
+      base:
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        CODE_SIGN_ENTITLEMENTS: AudioCap/AudioCap.entitlements
+        CODE_SIGN_STYLE: Automatic
+        COMBINE_HIDPI_IMAGES: "YES"
+        DEVELOPMENT_ASSET_PATHS: '"AudioCap/Preview Content"'
+        DEVELOPMENT_TEAM: 36VG5URZ5V
+        ENABLE_HARDENED_RUNTIME: "YES"
+        ENABLE_PREVIEWS: "YES"
+        GENERATE_INFOPLIST_FILE: "YES"
+        INFOPLIST_FILE: AudioCap/Info.plist
+        INFOPLIST_KEY_NSHumanReadableCopyright: ""
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: "Record audio"
+        LD_RUNPATH_SEARCH_PATHS:
+          - "$(inherited)"
+          - "@executable_path/../Frameworks"
+        PRODUCT_NAME: "$(TARGET_NAME)"
+        SWIFT_EMIT_LOC_STRINGS: "YES"
+        SWIFT_VERSION: "5.0"

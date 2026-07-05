@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>Please allow access in order to capture audio from other apps.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>连接局域网内的 Qwen3-ASR 转录服务。</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<!-- 允许连接自建 Qwen3-ASR 服务（局域网 IP 的明文 HTTP） -->
+		<key>NSAllowsArbitraryLoads</key>
+		<true/>
+	</dict>
+</dict>
+</plist>

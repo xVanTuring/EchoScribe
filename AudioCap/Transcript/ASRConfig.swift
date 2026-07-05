@@ -1,0 +1,90 @@
+import Foundation
+
+/// 转录模式：实时（流式）或离线（整段上传）。
+enum TranscriptionMode: String, CaseIterable, Identifiable {
+    case realtime
+    case offline
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .realtime: return "实时转录"
+        case .offline:  return "离线转录"
+        }
+    }
+
+    var subtitle: String {
+        switch self {
+        case .realtime: return "边播边出字幕，低延迟流式（qwen-asr-demo-streaming）"
+        case .offline:  return "录完整段再上传，精度更高（vLLM OpenAI 接口）"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .realtime: return "waveform.badge.mic"
+        case .offline:  return "doc.text.magnifyingglass"
+        }
+    }
+}
+
+/// ASR 服务端配置。实时与离线各有独立服务器地址，持久化到 UserDefaults。
+@Observable
+final class ASRConfig {
+
+    /// 实时（流式）服务基址，例如 http://192.168.31.91:8000
+    var realtimeBaseURL: String { didSet { persist() } }
+    /// 离线（vLLM OpenAI）服务基址，例如 http://192.168.31.91:8000
+    var offlineBaseURL: String { didSet { persist() } }
+    /// 离线接口的模型名（请求里的 model 字段），需与服务端 --served-model-name 一致
+    var offlineModel: String { didSet { persist() } }
+    /// 可选 API Key（服务端设置了 VLLM_API_KEY 时填写），空=不鉴权
+    var apiKey: String { didSet { persist() } }
+    /// 强制识别语言，空=自动检测。例如 Chinese / English
+    var language: String { didSet { persist() } }
+
+    private enum Keys {
+        static let realtime = "asr.realtimeBaseURL"
+        static let offline  = "asr.offlineBaseURL"
+        static let model    = "asr.offlineModel"
+        static let apiKey   = "asr.apiKey"
+        static let language = "asr.language"
+    }
+
+    init() {
+        let d = UserDefaults.standard
+        realtimeBaseURL = d.string(forKey: Keys.realtime) ?? "http://127.0.0.1:8000"
+        offlineBaseURL  = d.string(forKey: Keys.offline)  ?? "http://127.0.0.1:8000"
+        offlineModel    = d.string(forKey: Keys.model)    ?? "Qwen3-ASR-1.7B"
+        apiKey          = d.string(forKey: Keys.apiKey)   ?? ""
+        language        = d.string(forKey: Keys.language) ?? ""
+    }
+
+    private func persist() {
+        let d = UserDefaults.standard
+        d.set(realtimeBaseURL, forKey: Keys.realtime)
+        d.set(offlineBaseURL,  forKey: Keys.offline)
+        d.set(offlineModel,    forKey: Keys.model)
+        d.set(apiKey,          forKey: Keys.apiKey)
+        d.set(language,        forKey: Keys.language)
+    }
+
+    // MARK: - 派生 URL
+
+    private static func trimmedBase(_ s: String) -> String {
+        var t = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        while t.hasSuffix("/") { t.removeLast() }
+        return t
+    }
+
+    /// 实时接口 URL：base + path（path 需以 / 开头，可带 ?query）
+    func realtimeURL(_ path: String) -> URL? {
+        URL(string: Self.trimmedBase(realtimeBaseURL) + path)
+    }
+
+    /// 离线转写接口 URL（OpenAI 兼容 /v1/audio/transcriptions）
+    var offlineTranscriptionsURL: URL? {
+        URL(string: Self.trimmedBase(offlineBaseURL) + "/v1/audio/transcriptions")
+    }
+}
