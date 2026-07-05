@@ -36,29 +36,117 @@ final class TakeTranscriptionRunner {
 
         store.updateTake(sessionID: sessionID, takeID: takeID) { take in
             if let duration { take.duration = duration }
-            take.status = .transcribing(done: 0, total: 0)
+            take.offlineTaskID = nil            // 新一轮，清掉上一轮可能残留的 task_id
+            take.status = .uploading(fraction: 0)
         }
+        logger.info("take \(takeID, privacy: .public) 开始离线转写：\(pcm.count) PCM 字节")
 
         let task = Task { [weak self, weak store] in
             guard let self else { return }
             do {
-                let segments = try await TakeTranscription.run(pcm: pcm, backend: self.backend) { done, total in
+                let segments = try await TakeTranscription.run(
+                    pcm: pcm,
+                    backend: self.backend,
+                    onUpload: { fraction in
+                        self.onMain {
+                            store?.updateTake(sessionID: sessionID, takeID: takeID) {
+                                // 上传进度只在还处于「上传中」时写，避免迟到的回调覆盖已进入的转写态
+                                if case .uploading = $0.status { $0.status = .uploading(fraction: fraction) }
+                            }
+                        }
+                    },
+                    onTaskID: { taskID in
+                        self.logger.info("take \(takeID, privacy: .public) 拿到 task_id=\(taskID, privacy: .public)，已持久化")
+                        self.onMain {
+                            store?.updateTake(sessionID: sessionID, takeID: takeID) {
+                                $0.offlineTaskID = taskID
+                                $0.status = .transcribing(done: 0, total: 0)
+                            }
+                        }
+                    },
+                    onProgress: { done, total in
+                        self.onMain {
+                            store?.updateTake(sessionID: sessionID, takeID: takeID) { $0.status = .transcribing(done: done, total: total) }
+                        }
+                    }
+                )
+                if Task.isCancelled { return }
+                self.logger.info("take \(takeID, privacy: .public) 转写完成：\(segments.count) 段")
+                self.onMain {
+                    store?.updateTake(sessionID: sessionID, takeID: takeID) {
+                        $0.segments = segments
+                        $0.status = .done
+                        $0.offlineTaskID = nil
+                    }
+                }
+            } catch {
+                if Task.isCancelled { return }
+                self.logger.error("take \(takeID, privacy: .public) 转写失败：\(error, privacy: .public)")
+                self.onMain {
+                    store?.updateTake(sessionID: sessionID, takeID: takeID) {
+                        $0.status = .failed(message: error.localizedDescription)
+                        $0.offlineTaskID = nil
+                    }
+                }
+            }
+            self.onMain { self.tasks[takeID] = nil }
+        }
+        tasks[takeID] = task
+    }
+
+    /// App 启动（loadAll 之后）调用一次：把上次异常退出时卡在「转写中」且存了 task_id 的 take
+    /// 续查回来——服务端那个异步任务多半还在跑，不必重新上传整段音频（断线重连）。
+    /// SessionStore.loadAll 已把不可重连的中断态（录制中 / 上传中 / 没存 id 的转写中）标了失败。
+    func resumeInterrupted(store: SessionStore) {
+        for session in store.sessions {
+            for take in session.takes {
+                guard case .transcribing = take.status,
+                      let taskID = take.offlineTaskID, !taskID.isEmpty else { continue }
+                logger.info("恢复中断的离线任务：take \(take.id, privacy: .public) task_id=\(taskID, privacy: .public)")
+                resumePolling(sessionID: session.id, takeID: take.id, taskID: taskID, duration: take.duration, store: store)
+            }
+        }
+    }
+
+    /// 续查一个已提交的服务端任务（不重新上传）。服务端已丢失该任务（404）时，自动回退到
+    /// 从磁盘音频重新上传（retry）。
+    private func resumePolling(sessionID: UUID, takeID: UUID, taskID: String, duration: TimeInterval, store: SessionStore) {
+        tasks[takeID]?.cancel()
+        store.updateTake(sessionID: sessionID, takeID: takeID) { $0.status = .transcribing(done: 0, total: 0) }
+
+        let task = Task { [weak self, weak store] in
+            guard let self else { return }
+            do {
+                let segments = try await TakeTranscription.resume(taskID: taskID, duration: duration, backend: self.backend) { done, total in
                     self.onMain {
                         store?.updateTake(sessionID: sessionID, takeID: takeID) { $0.status = .transcribing(done: done, total: total) }
                     }
                 }
                 if Task.isCancelled { return }
+                self.logger.info("take \(takeID, privacy: .public) 重连转写完成：\(segments.count) 段")
                 self.onMain {
                     store?.updateTake(sessionID: sessionID, takeID: takeID) {
                         $0.segments = segments
                         $0.status = .done
+                        $0.offlineTaskID = nil
                     }
                 }
+            } catch is OfflineTaskGone {
+                // 服务端已经没这个任务了 → 从磁盘音频重新上传。
+                self.logger.info("take \(takeID, privacy: .public) 服务端任务已过期，改为重新上传")
+                self.onMain {
+                    guard let store, let take = store.session(sessionID)?.takes.first(where: { $0.id == takeID }) else { return }
+                    self.retry(sessionID: sessionID, take: take, store: store)
+                }
+                return  // 交接给 retry，它会重建这条 task
             } catch {
                 if Task.isCancelled { return }
-                self.logger.error("\(error, privacy: .public)")
+                self.logger.error("take \(takeID, privacy: .public) 重连转写失败：\(error, privacy: .public)")
                 self.onMain {
-                    store?.updateTake(sessionID: sessionID, takeID: takeID) { $0.status = .failed(message: error.localizedDescription) }
+                    store?.updateTake(sessionID: sessionID, takeID: takeID) {
+                        $0.status = .failed(message: error.localizedDescription)
+                        $0.offlineTaskID = nil
+                    }
                 }
             }
             self.onMain { self.tasks[takeID] = nil }

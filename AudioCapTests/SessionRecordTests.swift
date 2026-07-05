@@ -78,6 +78,7 @@ final class SessionRecordTests: XCTestCase {
 private func describe(_ status: TakeStatus) -> String {
     switch status {
     case .recording: return "recording"
+    case .uploading(let fraction): return "uploading(\(fraction))"
     case .transcribing(let done, let total): return "transcribing(\(done)/\(total))"
     case .done: return "done"
     case .failed(let message): return "failed(\(message))"

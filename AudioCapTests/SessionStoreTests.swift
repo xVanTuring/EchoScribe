@@ -110,6 +110,45 @@ final class SessionStoreTests: XCTestCase {
         }
     }
 
+    func testLoadAllKeepsResumableTranscribingTakeWithTaskID() {
+        let store1 = makeStore()
+        let session = store1.create(mode: .offline, source: .liveCapture(processName: "X"))
+        guard let take = store1.addTake(sessionID: session.id, audioFileName: "take-1.wav") else {
+            return XCTFail("expected take")
+        }
+        // 停在 .transcribing 但存了 task_id：服务端任务可能还在跑，不该被判失败，留给重连续查。
+        store1.updateTake(sessionID: session.id, takeID: take.id) {
+            $0.status = .transcribing(done: 2, total: 5)
+            $0.offlineTaskID = "still-running"
+        }
+
+        let store2 = makeStore()
+        store2.loadAll()
+
+        let restoredTake = store2.session(session.id)?.takes.first
+        guard case .transcribing = restoredTake?.status else {
+            return XCTFail("expected resumable take to stay .transcribing, got \(String(describing: restoredTake?.status))")
+        }
+        XCTAssertEqual(restoredTake?.offlineTaskID, "still-running")
+    }
+
+    func testLoadAllMarksUploadingTakeAsFailed() {
+        let store1 = makeStore()
+        let session = store1.create(mode: .offline, source: .liveCapture(processName: "X"))
+        guard let take = store1.addTake(sessionID: session.id, audioFileName: "take-1.wav") else {
+            return XCTFail("expected take")
+        }
+        // 上传中断：还没拿到 task_id，无从重连，应判失败等重试。
+        store1.updateTake(sessionID: session.id, takeID: take.id) { $0.status = .uploading(fraction: 0.3) }
+
+        let store2 = makeStore()
+        store2.loadAll()
+
+        guard case .failed = store2.session(session.id)?.takes.first?.status else {
+            return XCTFail("expected interrupted upload to be marked failed")
+        }
+    }
+
     func testLoadAllStripsLeakedASRPromptFromPersistedSegments() {
         let store1 = makeStore()
         let session = store1.create(mode: .offline, source: .importedFile(originalName: "clip.mov"))

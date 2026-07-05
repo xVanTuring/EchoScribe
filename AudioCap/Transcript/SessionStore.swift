@@ -42,11 +42,20 @@ final class SessionStore {
             guard let data = try? Data(contentsOf: jsonURL),
                   var record = try? JSONDecoder.audioCap.decode(SessionRecord.self, from: data) else { continue }
 
-            // 上次异常退出可能把某个 take 卡在 .recording/.transcribing，视为中断，标记失败以便重试
+            // 上次异常退出可能把某个 take 卡在进行中。区分能不能重连：
+            //   .transcribing 且存了 offlineTaskID → 服务端任务多半还在跑，保留原状，
+            //     交给 TakeTranscriptionRunner.resumeInterrupted 续查同一个任务（断线重连）；
+            //   其余进行中态（.recording / .uploading / 没存 id 的 .transcribing）→ 无从重连，
+            //     标记失败等重试（上传中断只能重传，录制中断音频可能不完整）。
             var mutated = false
             for i in record.takes.indices {
                 switch record.takes[i].status {
-                case .recording, .transcribing:
+                case .transcribing where (record.takes[i].offlineTaskID?.isEmpty == false):
+                    break
+                case .recording:
+                    record.takes[i].status = .failed(message: "录制中断，请重试")
+                    mutated = true
+                case .uploading, .transcribing:
                     record.takes[i].status = .failed(message: "转写中断，请重试")
                     mutated = true
                 default:

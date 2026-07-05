@@ -44,7 +44,8 @@ final class TakeTranscriptionTests: XCTestCase {
         XCTAssertEqual(segments.map(\.text), ["你好。", "再见。"])
         XCTAssertEqual(segments.first?.start ?? -1, 0.0, accuracy: 0.0001)
         XCTAssertEqual(segments.last?.end ?? -1, 2.0, accuracy: 0.0001)
-        XCTAssertEqual(progressCalls.first?.0, 0)
+        // 进度直接来自服务端分块推进（上传进度是另一路 onUpload 回调，不走这里）。
+        XCTAssertFalse(progressCalls.isEmpty)
         XCTAssertEqual(progressCalls.last?.0, 1)
         XCTAssertEqual(progressCalls.last?.1, 1)
     }

@@ -62,6 +62,8 @@ private struct SessionRow: View {
             switch session.overallStatus {
             case .recording:
                 Label("录制中", systemImage: "record.circle.fill").foregroundStyle(.red)
+            case .uploading:
+                Label("上传中", systemImage: "arrow.up.circle").foregroundStyle(.orange)
             case .transcribing:
                 Label("转写中", systemImage: "ellipsis.circle").foregroundStyle(.orange)
             case .done:

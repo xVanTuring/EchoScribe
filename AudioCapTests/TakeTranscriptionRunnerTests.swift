@@ -46,7 +46,7 @@ final class TakeTranscriptionRunnerTests: XCTestCase {
         while Date() < deadline {
             if let status = store.session(sessionID)?.takes.first(where: { $0.id == takeID })?.status {
                 switch status {
-                case .transcribing, .recording: break
+                case .transcribing, .recording, .uploading: break
                 default: return status
                 }
             }
@@ -137,6 +137,65 @@ final class TakeTranscriptionRunnerTests: XCTestCase {
         guard case .failed = status else {
             return XCTFail("expected failed status for missing audio file, got \(String(describing: status))")
         }
+    }
+
+    func testResumeInterruptedResumesPersistedTask() async throws {
+        let store = makeStore()
+        let runner = makeRunner()
+        let session = store.create(mode: .offline, source: .liveCapture(processName: "Test"))
+        guard let take = store.addTake(sessionID: session.id, audioFileName: "take-1.wav") else {
+            return XCTFail("expected take")
+        }
+        // 模拟异常退出：take 停在 .transcribing，但 task_id 已经持久化过。
+        store.updateTake(sessionID: session.id, takeID: take.id) {
+            $0.status = .transcribing(done: 1, total: 4)
+            $0.offlineTaskID = "server-task-1"
+            $0.duration = 6
+        }
+
+        MockASRURLProtocol.responses = [.init(statusCode: 200, body: Data(#"{"text":"重连续查成功"}"#.utf8))]
+        runner.resumeInterrupted(store: store)
+
+        let status = await waitUntilSettled(sessionID: session.id, takeID: take.id, store: store)
+        guard case .done = status else {
+            return XCTFail("expected done after resume, got \(String(describing: status))")
+        }
+        let finalTake = store.session(session.id)?.takes.first
+        XCTAssertEqual(finalTake?.segments.first?.text, "重连续查成功")
+        XCTAssertNil(finalTake?.offlineTaskID, "落定后应清掉 task_id")
+        // 续查只轮询任务，不重新上传。
+        XCTAssertTrue(MockASRURLProtocol.receivedURLPaths.contains { $0.contains("/v1/tasks/server-task-1") })
+        XCTAssertFalse(MockASRURLProtocol.receivedURLPaths.contains { $0.hasSuffix("/async") })
+    }
+
+    func testResumeFallsBackToReuploadWhenServerTaskGone() async throws {
+        let store = makeStore()
+        let runner = makeRunner()
+        let session = store.create(mode: .offline, source: .liveCapture(processName: "Test"))
+        guard let take = store.addTake(sessionID: session.id, audioFileName: "take-1.wav") else {
+            return XCTFail("expected take")
+        }
+        // 音频已落盘（重传要从磁盘读回来）。
+        try WAVWriter.pcm16Mono(toneData(seconds: 3), sampleRate: 16000).write(to: store.audioURL(sessionID: session.id, take: take))
+        store.updateTake(sessionID: session.id, takeID: take.id) {
+            $0.status = .transcribing(done: 0, total: 0)
+            $0.offlineTaskID = "expired-task"
+            $0.duration = 3
+        }
+
+        // 续查那次轮询返回 404（任务过期）→ 自动回退到重新上传，重传后成功。
+        MockASRURLProtocol.taskResponses = [.init(statusCode: 404, body: Data(#"{"detail":"task not found"}"#.utf8))]
+        MockASRURLProtocol.responses = [.init(statusCode: 200, body: Data(#"{"text":"重传成功"}"#.utf8))]
+        runner.resumeInterrupted(store: store)
+
+        let status = await waitUntilSettled(sessionID: session.id, takeID: take.id, store: store, timeout: 8)
+        guard case .done = status else {
+            return XCTFail("expected done after re-upload fallback, got \(String(describing: status))")
+        }
+        XCTAssertEqual(store.session(session.id)?.takes.first?.segments.first?.text, "重传成功")
+        // 回退后确实重新走了 /async 上传。
+        XCTAssertTrue(MockASRURLProtocol.receivedURLPaths.contains { $0.hasSuffix("/async") },
+                      "\(MockASRURLProtocol.receivedURLPaths)")
     }
 
     func testImportFileCopiesFileAndTranscribes() async throws {

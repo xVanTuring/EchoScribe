@@ -9,20 +9,36 @@ enum TakeTranscription {
     static func run(
         pcm: Data,
         backend: OfflineASRBackend,
+        onUpload: @escaping (Double) -> Void = { _ in },
+        onTaskID: @escaping (String) -> Void = { _ in },
         onProgress: @escaping (Int, Int) -> Void
     ) async throws -> [TranscriptSegment] {
-        onProgress(0, 0)
         try Task.checkCancellation()
 
         let wav = WAVWriter.pcm16Mono(pcm, sampleRate: 16000)
-        // 进度直接来自后端异步任务的分块推进（已处理块 / 总块）。
-        let result = try await backend.transcribe(wav: wav, onProgress: onProgress)
+        // 上传进度、task_id、逐块转写进度都由后端异步任务回调上来。
+        let result = try await backend.transcribe(wav: wav, onUpload: onUpload, onTaskID: onTaskID, onProgress: onProgress)
+        // 时长按 16k/mono/int16 的字节数算，供无句子时间戳时退化用。
+        return segments(from: result, duration: Double(pcm.count / 2) / 16000.0)
+    }
 
+    /// 断线重连：续查一个已提交的 task_id，不重新上传。`duration` 用 take 已持久化的时长
+    /// （音频没重新落盘，时长不变），仅在服务端没给句子时间戳、需要退化成整段一条时用到。
+    static func resume(
+        taskID: String,
+        duration: TimeInterval,
+        backend: OfflineASRBackend,
+        onProgress: @escaping (Int, Int) -> Void
+    ) async throws -> [TranscriptSegment] {
+        try Task.checkCancellation()
+        let result = try await backend.resumeTask(taskID: taskID, onProgress: onProgress)
+        return segments(from: result, duration: duration)
+    }
+
+    /// 后端结果 → 字幕段：优先用句子级时间戳，没有就退化成覆盖整段的一条。
+    private static func segments(from result: TranscriptionResult, duration: TimeInterval) -> [TranscriptSegment] {
         if !result.segments.isEmpty { return result.segments }
-
-        // 没有句子级时间戳时退化成整段一条（时长按 16k/mono/int16 的字节数算）。
         guard !result.text.isEmpty else { return [] }
-        let duration = Double(pcm.count / 2) / 16000.0
         return [TranscriptSegment(start: 0, end: duration, text: result.text)]
     }
 }

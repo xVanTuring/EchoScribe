@@ -16,6 +16,8 @@ enum SourceKind: Codable, Hashable {
 /// 单个 take（一次 Start→Stop 录制，或一次文件导入）的转写状态。
 enum TakeStatus: Codable, Hashable {
     case recording
+    /// 离线：整段音频正在上传（fraction 0.0~1.0）。上传完拿到 task_id 后转入 .transcribing。
+    case uploading(fraction: Double)
     case transcribing(done: Int, total: Int)
     case done
     case failed(message: String)
@@ -28,14 +30,19 @@ struct TakeRecord: Codable, Identifiable, Hashable {
     var duration: TimeInterval
     var segments: [TranscriptSegment]   // 相对本 take 起点的时间
     var status: TakeStatus
+    /// 离线异步任务 id：提交后立刻持久化，App 重启 / 断网重连后据此续查同一个服务端任务
+    /// （不必重新上传）。仅离线转写进行中有值，落定（done/failed）后清空。
+    var offlineTaskID: String?
 
     init(id: UUID = UUID(), audioFileName: String, duration: TimeInterval = 0,
-         segments: [TranscriptSegment] = [], status: TakeStatus = .recording) {
+         segments: [TranscriptSegment] = [], status: TakeStatus = .recording,
+         offlineTaskID: String? = nil) {
         self.id = id
         self.audioFileName = audioFileName
         self.duration = duration
         self.segments = segments
         self.status = status
+        self.offlineTaskID = offlineTaskID
     }
 }
 
@@ -82,7 +89,7 @@ struct SessionRecord: Codable, Identifiable, Hashable {
         }
         if let inProgress = takes.first(where: {
             switch $0.status {
-            case .recording, .transcribing: true
+            case .recording, .uploading, .transcribing: true
             default: false
             }
         }) {

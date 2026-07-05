@@ -129,6 +129,54 @@ final class QwenASRBackendTests: XCTestCase {
         }
     }
 
+    func testReportsTaskIDToCallback() async throws {
+        MockASRURLProtocol.responses = [.init(statusCode: 200, body: Data(#"{"text":"ok"}"#.utf8))]
+        var reportedTaskID: String?
+        _ = try await makeBackend().transcribe(
+            wav: Data([1]),
+            onUpload: { _ in },
+            onTaskID: { reportedTaskID = $0 },
+            onProgress: { _, _ in }
+        )
+        XCTAssertEqual(reportedTaskID, "mock-task")   // MockASRURLProtocol 提交阶段返回的 id
+    }
+
+    func testResumeTaskPollsExistingTaskWithoutReuploading() async throws {
+        MockASRURLProtocol.taskResponses = [
+            .init(statusCode: 200, body: Data(#"{"status":"done","progress":1.0,"completed_chunks":1,"total_chunks":1,"result":{"text":"续查结果"}}"#.utf8)),
+        ]
+        let result = try await makeBackend().resumeTask(taskID: "abc123") { _, _ in }
+
+        XCTAssertEqual(result.text, "续查结果")
+        // 只轮询 /v1/tasks/abc123，绝不重新上传（不打 /async）。
+        XCTAssertTrue(MockASRURLProtocol.receivedURLPaths.contains { $0.contains("/v1/tasks/abc123") },
+                      "\(MockASRURLProtocol.receivedURLPaths)")
+        XCTAssertFalse(MockASRURLProtocol.receivedURLPaths.contains { $0.hasSuffix("/async") },
+                       "\(MockASRURLProtocol.receivedURLPaths)")
+    }
+
+    func testResumeTaskThrowsTaskGoneOn404() async {
+        MockASRURLProtocol.taskResponses = [.init(statusCode: 404, body: Data(#"{"detail":"task not found"}"#.utf8))]
+        do {
+            _ = try await makeBackend().resumeTask(taskID: "expired") { _, _ in }
+            XCTFail("expected OfflineTaskGone")
+        } catch is OfflineTaskGone {
+            // 预期：服务端已丢失该任务
+        } catch {
+            XCTFail("expected OfflineTaskGone, got \(error)")
+        }
+    }
+
+    func testTransientServerErrorIsRetriedNotFatal() async throws {
+        // 首次轮询 503（模型加载中，临时故障）→ 退避重试 → 第二次 done。
+        MockASRURLProtocol.taskResponses = [
+            .init(statusCode: 503, body: Data(#"{"detail":"model is still loading"}"#.utf8)),
+            .init(statusCode: 200, body: Data(#"{"status":"done","progress":1.0,"completed_chunks":1,"total_chunks":1,"result":{"text":"熬过抖动"}}"#.utf8)),
+        ]
+        let result = try await makeBackend().resumeTask(taskID: "flaky") { _, _ in }
+        XCTAssertEqual(result.text, "熬过抖动")
+    }
+
     func testRequestIncludesBearerAuthWhenAPIKeySet() async throws {
         MockASRURLProtocol.responses = [.init(statusCode: 200, body: Data(#"{"text":"ok"}"#.utf8))]
         _ = try await makeBackend { $0.apiKey = "secret-key" }.transcribe(wav: Data([1]))

@@ -59,7 +59,11 @@ struct MainView: View {
                 .fixedSize()
             }
         }
-        .task { store.loadAll() }
+        .task {
+            store.loadAll()
+            // loadAll 之后立即续查上次中断、但服务端任务还在跑的离线转写（断线重连）。
+            runner.resumeInterrupted(store: store)
+        }
         .sheet(isPresented: $showSettings) {
             SettingsView(config: config)
         }

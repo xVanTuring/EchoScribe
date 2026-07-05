@@ -77,6 +77,9 @@ struct SessionDetailView: View {
             case .recording:
                 Image(systemName: "record.circle.fill").foregroundStyle(.red)
                 Text("录制中…")
+            case .uploading(let fraction):
+                ProgressView(value: fraction).frame(width: 120)
+                Text("上传中 \(Int(fraction * 100))%")
             case .transcribing(let done, let total):
                 if total > 0 {
                     ProgressView(value: Double(done), total: Double(total)).frame(width: 120)
