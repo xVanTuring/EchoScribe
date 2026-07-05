@@ -117,6 +117,26 @@ final class QwenASRBackendTests: XCTestCase {
         XCTAssertEqual(progress.last?.1, 4)
     }
 
+    func testReportsPartialPreviewDuringRunning() async throws {
+        // running 中带 partial（已完成块的实时预览）→ done 带最终 result。
+        MockASRURLProtocol.taskResponses = [
+            .init(statusCode: 200, body: Data(#"{"status":"running","progress":0.5,"completed_chunks":1,"total_chunks":2,"partial":{"text":"前半段。","sentences":[{"text":"前半段。","start":0.0,"end":1.0}]}}"#.utf8)),
+            .init(statusCode: 200, body: Data(#"{"status":"done","progress":1.0,"completed_chunks":2,"total_chunks":2,"result":{"text":"前半段。后半段。","sentences":[{"text":"前半段。","start":0.0,"end":1.0},{"text":"后半段。","start":1.0,"end":2.0}]}}"#.utf8)),
+        ]
+
+        var partials: [String] = []
+        let result = try await makeBackend().transcribe(
+            wav: Data([1]),
+            onUpload: { _ in },
+            onTaskID: { _ in },
+            onProgress: { _, _ in },
+            onPartial: { partials.append($0.segments.map(\.text).joined()) }
+        )
+
+        XCTAssertEqual(partials, ["前半段。"])           // running 那次的 partial
+        XCTAssertEqual(result.segments.map(\.text), ["前半段。", "后半段。"])   // done 的最终结果
+    }
+
     func testThrowsWhenTaskFails() async {
         MockASRURLProtocol.taskResponses = [
             .init(statusCode: 200, body: Data(#"{"status":"failed","error":"Unsupported language: Klingon"}"#.utf8)),

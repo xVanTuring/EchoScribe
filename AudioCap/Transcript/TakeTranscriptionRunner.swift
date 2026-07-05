@@ -64,6 +64,14 @@ final class TakeTranscriptionRunner {
                             }
                         }
                     },
+                    onPartial: { segs in
+                        // 边转边把已识别的句子写回 take，详情页实时显示；只在转写中覆盖，别踩掉终态。
+                        self.onMain {
+                            store?.updateTake(sessionID: sessionID, takeID: takeID) {
+                                if case .transcribing = $0.status { $0.segments = segs }
+                            }
+                        }
+                    },
                     onProgress: { done, total in
                         self.onMain {
                             store?.updateTake(sessionID: sessionID, takeID: takeID) { $0.status = .transcribing(done: done, total: total) }
@@ -117,11 +125,23 @@ final class TakeTranscriptionRunner {
         let task = Task { [weak self, weak store] in
             guard let self else { return }
             do {
-                let segments = try await TakeTranscription.resume(taskID: taskID, duration: duration, backend: self.backend) { done, total in
-                    self.onMain {
-                        store?.updateTake(sessionID: sessionID, takeID: takeID) { $0.status = .transcribing(done: done, total: total) }
+                let segments = try await TakeTranscription.resume(
+                    taskID: taskID,
+                    duration: duration,
+                    backend: self.backend,
+                    onPartial: { segs in
+                        self.onMain {
+                            store?.updateTake(sessionID: sessionID, takeID: takeID) {
+                                if case .transcribing = $0.status { $0.segments = segs }
+                            }
+                        }
+                    },
+                    onProgress: { done, total in
+                        self.onMain {
+                            store?.updateTake(sessionID: sessionID, takeID: takeID) { $0.status = .transcribing(done: done, total: total) }
+                        }
                     }
-                }
+                )
                 if Task.isCancelled { return }
                 self.logger.info("take \(takeID, privacy: .public) 重连转写完成：\(segments.count) 段")
                 self.onMain {

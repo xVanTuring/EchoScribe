@@ -72,33 +72,60 @@ struct SessionDetailView: View {
 
     @ViewBuilder
     private func takeRow(session: SessionRecord, take: TakeRecord) -> some View {
-        HStack(spacing: 8) {
-            switch take.status {
-            case .recording:
-                Image(systemName: "record.circle.fill").foregroundStyle(.red)
-                Text("录制中…")
-            case .uploading(let fraction):
-                ProgressView(value: fraction).frame(width: 120)
-                Text("上传中 \(Int(fraction * 100))%")
-            case .transcribing(let done, let total):
-                if total > 0 {
-                    ProgressView(value: Double(done), total: Double(total)).frame(width: 120)
-                    Text("转写中 \(Int((Double(done) / Double(total)) * 100))%")
-                } else {
-                    ProgressView().controlSize(.small)
-                    Text("转写中…")
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                switch take.status {
+                case .recording:
+                    Image(systemName: "record.circle.fill").foregroundStyle(.red)
+                    Text("录制中…")
+                case .uploading(let fraction):
+                    ProgressView(value: fraction).frame(width: 120)
+                    Text("上传中 \(Int(fraction * 100))%")
+                case .transcribing(let done, let total):
+                    if total > 0 {
+                        ProgressView(value: Double(done), total: Double(total)).frame(width: 120)
+                        Text("转写中 \(Int((Double(done) / Double(total)) * 100))%")
+                    } else {
+                        ProgressView().controlSize(.small)
+                        Text("转写中…")
+                    }
+                case .done:
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                    Text("完成（\(String(format: "%.1f", take.duration))s）")
+                case .failed(let message):
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red)
+                    Text(message).foregroundStyle(.red)
+                    Spacer()
+                    Button("重试") { runner.retry(sessionID: session.id, take: take, store: store) }
                 }
-            case .done:
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                Text("完成（\(String(format: "%.1f", take.duration))s）")
-            case .failed(let message):
-                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red)
-                Text(message).foregroundStyle(.red)
-                Spacer()
-                Button("重试") { runner.retry(sessionID: session.id, take: take, store: store) }
+            }
+
+            // 转写进行中就把已识别的文字滚动显示出来（后端 partial），不用干等到全部结束。
+            if case .transcribing = take.status, !take.segments.isEmpty {
+                partialPreview(take.segments)
             }
         }
         .font(.callout)
+    }
+
+    private func partialPreview(_ segments: [TranscriptSegment]) -> some View {
+        let text = segments.map(\.text).joined(separator: " ")
+        return ScrollViewReader { proxy in
+            ScrollView {
+                Text(text)
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .id("partialTail")
+            }
+            .frame(maxHeight: 120)
+            .onChange(of: segments.count) {
+                withAnimation { proxy.scrollTo("partialTail", anchor: .bottom) }
+            }
+        }
+        .padding(8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
     }
 
     private func isPlayable(_ session: SessionRecord) -> Bool {

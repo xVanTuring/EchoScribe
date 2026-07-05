@@ -28,30 +28,47 @@ struct OfflineTaskGone: Error {}
 /// - `onTaskID(id)`        拿到服务端 task_id 时回调一次；调用方应立刻持久化，断线后据此重连。
 /// - `onProgress(done,total)` 服务端逐块转写进度（已处理块 / 总块）；`total` 为 0 表示还没拿到
 ///   分块信息（提交中 / 排队中），此时是不确定进度。
+/// - `onPartial(result)`   转写进行中「已完成块」的实时合并预览（结构同最终结果，每完成一块刷新
+///   一次）；用它边转边显示已识别的文字，长音频不用干等到全部结束。
 protocol OfflineASRBackend {
     func transcribe(
         wav: Data,
         onUpload: @escaping (_ fraction: Double) -> Void,
         onTaskID: @escaping (_ taskID: String) -> Void,
-        onProgress: @escaping (_ completed: Int, _ total: Int) -> Void
+        onProgress: @escaping (_ completed: Int, _ total: Int) -> Void,
+        onPartial: @escaping (_ partial: TranscriptionResult) -> Void
     ) async throws -> TranscriptionResult
 
     /// 断线重连：直接续查一个已提交的 task_id，不重新上传。
     /// 服务端已丢失该任务时抛 `OfflineTaskGone`，调用方据此回退到重新上传。
     func resumeTask(
         taskID: String,
-        onProgress: @escaping (_ completed: Int, _ total: Int) -> Void
+        onProgress: @escaping (_ completed: Int, _ total: Int) -> Void,
+        onPartial: @escaping (_ partial: TranscriptionResult) -> Void
     ) async throws -> TranscriptionResult
 }
 
 extension OfflineASRBackend {
     /// 不关心进度的便捷调用（测试 / 简单调用方用）。
     func transcribe(wav: Data) async throws -> TranscriptionResult {
-        try await transcribe(wav: wav, onUpload: { _ in }, onTaskID: { _ in }, onProgress: { _, _ in })
+        try await transcribe(wav: wav, onUpload: { _ in }, onTaskID: { _ in }, onProgress: { _, _ in }, onPartial: { _ in })
     }
     /// 只关心转写进度的便捷调用。
     func transcribe(wav: Data, onProgress: @escaping (_ completed: Int, _ total: Int) -> Void) async throws -> TranscriptionResult {
-        try await transcribe(wav: wav, onUpload: { _ in }, onTaskID: { _ in }, onProgress: onProgress)
+        try await transcribe(wav: wav, onUpload: { _ in }, onTaskID: { _ in }, onProgress: onProgress, onPartial: { _ in })
+    }
+    /// 不需要部分结果的完整提交调用。
+    func transcribe(
+        wav: Data,
+        onUpload: @escaping (_ fraction: Double) -> Void,
+        onTaskID: @escaping (_ taskID: String) -> Void,
+        onProgress: @escaping (_ completed: Int, _ total: Int) -> Void
+    ) async throws -> TranscriptionResult {
+        try await transcribe(wav: wav, onUpload: onUpload, onTaskID: onTaskID, onProgress: onProgress, onPartial: { _ in })
+    }
+    /// 不需要部分结果的续查调用。
+    func resumeTask(taskID: String, onProgress: @escaping (_ completed: Int, _ total: Int) -> Void) async throws -> TranscriptionResult {
+        try await resumeTask(taskID: taskID, onProgress: onProgress, onPartial: { _ in })
     }
 }
 
@@ -90,19 +107,21 @@ struct QwenASRBackend: OfflineASRBackend, StreamingASRBackend {
         wav: Data,
         onUpload: @escaping (_ fraction: Double) -> Void,
         onTaskID: @escaping (_ taskID: String) -> Void,
-        onProgress: @escaping (_ completed: Int, _ total: Int) -> Void
+        onProgress: @escaping (_ completed: Int, _ total: Int) -> Void,
+        onPartial: @escaping (_ partial: TranscriptionResult) -> Void
     ) async throws -> TranscriptionResult {
         let taskID = try await submitAsync(wav: wav, onUpload: onUpload)
         onTaskID(taskID)
-        return try await awaitCompletion(taskID: taskID, onProgress: onProgress)
+        return try await awaitCompletion(taskID: taskID, onProgress: onProgress, onPartial: onPartial)
     }
 
     func resumeTask(
         taskID: String,
-        onProgress: @escaping (_ completed: Int, _ total: Int) -> Void
+        onProgress: @escaping (_ completed: Int, _ total: Int) -> Void,
+        onPartial: @escaping (_ partial: TranscriptionResult) -> Void
     ) async throws -> TranscriptionResult {
         logger.info("续查离线任务 task_id=\(taskID, privacy: .public)")
-        return try await awaitCompletion(taskID: taskID, onProgress: onProgress)
+        return try await awaitCompletion(taskID: taskID, onProgress: onProgress, onPartial: onPartial)
     }
 
     /// 提交异步转写任务，返回 task_id。用 upload(from:) 走独立 body 才能拿到上传进度回调。
@@ -154,7 +173,11 @@ struct QwenASRBackend: OfflineASRBackend, StreamingASRBackend {
     /// 轮询一个已知 task_id 直到 done/failed，其间报告分块进度。
     /// 断网 / 服务端 5xx 视为临时故障，退避后重试（断线重连），累计到上限才判失败；
     /// 404（任务丢失）抛 `OfflineTaskGone`，交由上层回退到重新上传；`Task` 取消则立即停。
-    private func awaitCompletion(taskID: String, onProgress: @escaping (Int, Int) -> Void) async throws -> TranscriptionResult {
+    private func awaitCompletion(
+        taskID: String,
+        onProgress: @escaping (Int, Int) -> Void,
+        onPartial: @escaping (TranscriptionResult) -> Void
+    ) async throws -> TranscriptionResult {
         var consecutiveFailures = 0
         var loggedTotal = false
 
@@ -181,6 +204,8 @@ struct QwenASRBackend: OfflineASRBackend, StreamingASRBackend {
             }
             consecutiveFailures = 0
             onProgress(poll.completed, poll.total)
+            // 已完成块的实时预览：边转边把已识别的文字交给上层显示。
+            if let partial = poll.partial { onPartial(Self.parseTranscription(partial)) }
             if poll.total > 0, !loggedTotal {
                 logger.info("任务 \(taskID, privacy: .public) 开始转写，共 \(poll.total) 块")
                 loggedTotal = true
@@ -220,6 +245,8 @@ struct QwenASRBackend: OfflineASRBackend, StreamingASRBackend {
         var completed: Int
         var total: Int
         var result: [String: Any]?
+        /// running 期间已完成块的实时预览（结构同 result）；pending 时无。
+        var partial: [String: Any]?
         var error: String?
     }
 
@@ -243,6 +270,7 @@ struct QwenASRBackend: OfflineASRBackend, StreamingASRBackend {
             completed: (obj["completed_chunks"] as? NSNumber)?.intValue ?? 0,
             total: (obj["total_chunks"] as? NSNumber)?.intValue ?? 0,
             result: obj["result"] as? [String: Any],
+            partial: obj["partial"] as? [String: Any],
             error: obj["error"] as? String
         )
     }
