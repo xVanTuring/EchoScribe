@@ -23,20 +23,22 @@ struct MediaTranscriptPlayerView: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            VideoPlayer(player: player)
-                .overlay(alignment: .bottom) {
-                    if let text = currentSubtitle {
-                        Text(text)
-                            .font(.title3.weight(.medium))
-                            .multilineTextAlignment(.center)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-                            .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 8))
-                            .foregroundStyle(.white)
-                            .padding(.bottom, 32)
-                    }
+            ZStack(alignment: .bottom) {
+                VideoPlayer(player: player)
+
+                if let text = currentSubtitle {
+                    Text(text)
+                        .font(.title3.weight(.medium))
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 8))
+                        .foregroundStyle(.white)
+                        .padding(.bottom, 32)
+                        .allowsHitTesting(false)
                 }
-                .frame(minHeight: 260)
+            }
+            .frame(minHeight: 260)
 
             List(transcript.segments) { seg in
                 SegmentRow(segment: seg, isActive: seg.id == activeSegmentID) {
