@@ -1,12 +1,14 @@
 import SwiftUI
 
-/// 所有持久化 session 的历史列表：按更新时间倒序，点击进入详情，右键删除。
+/// 应用主界面：以会话为中心的单窗口。侧栏是所有持久化 session（按更新时间倒序），
+/// 选中查看详情；工具栏「＋」弹出录制/导入面板、齿轮进设置；右键删除。
 @MainActor
 struct SessionListView: View {
     let store: SessionStore
     let runner: TakeTranscriptionRunner
-
-    @State private var selection: UUID?
+    @Binding var selection: UUID?
+    let onNew: () -> Void
+    let onOpenSettings: () -> Void
 
     var body: some View {
         NavigationSplitView {
@@ -21,10 +23,26 @@ struct SessionListView: View {
             }
             .overlay {
                 if store.sessions.isEmpty {
-                    Text("还没有历史记录").foregroundStyle(.secondary)
+                    ContentUnavailableView {
+                        Label("还没有会话", systemImage: "waveform")
+                    } description: {
+                        Text("点右上角 ＋ 开始录制或导入文件")
+                    } actions: {
+                        Button("新建", systemImage: "plus", action: onNew)
+                    }
                 }
             }
-            .navigationTitle("历史记录")
+            .navigationTitle("AudioCap")
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button(action: onNew) { Label("新建", systemImage: "plus") }
+                        .help("新建录制或导入文件")
+                }
+                ToolbarItem {
+                    Button(action: onOpenSettings) { Label("设置", systemImage: "gearshape") }
+                        .help("服务器设置")
+                }
+            }
         } detail: {
             if let selection {
                 ScrollView {
@@ -32,7 +50,11 @@ struct SessionListView: View {
                         .padding()
                 }
             } else {
-                Text("选择一个会话查看详情").foregroundStyle(.secondary)
+                ContentUnavailableView {
+                    Label("选择一个会话", systemImage: "sidebar.left")
+                } description: {
+                    Text("从左侧选择会话查看详情，或点 ＋ 新建")
+                }
             }
         }
     }

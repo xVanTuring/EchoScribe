@@ -2,15 +2,15 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// 离线转录 · 导入文件：选一个视频/音频文件，创建一个新 session（原始文件被拷进
-/// session 目录当作它唯一 take 的音频），提取音轨后走分片转写；处理中/已完成都用
-/// SessionDetailView 展示——跟历史记录里点开回看是同一套 UI。
+/// session 目录当作它唯一 take 的音频），提取音轨后走分片转写。导入成功即通过
+/// onComplete 把会话交回主窗口选中——处理进度/结果都在那边的 SessionDetailView 里看。
 @MainActor
 struct OfflineFileImportView: View {
     let store: SessionStore
     let runner: TakeTranscriptionRunner
+    let onComplete: (UUID) -> Void
 
     @State private var showFileImporter = false
-    @State private var activeSessionID: UUID?
     @State private var importError: String?
 
     var body: some View {
@@ -25,14 +25,10 @@ struct OfflineFileImportView: View {
                 Label(importError, systemImage: "exclamationmark.triangle")
                     .foregroundStyle(.red)
                     .font(.callout)
-            } else if activeSessionID == nil {
+            } else {
                 Text("选择一个视频或音频文件，自动提取音轨并按时间轴切片转写。")
                     .foregroundStyle(.secondary)
                     .font(.callout)
-            }
-
-            if let activeSessionID {
-                SessionDetailView(store: store, runner: runner, sessionID: activeSessionID)
             }
         }
         .fileImporter(isPresented: $showFileImporter, allowedContentTypes: [.audiovisualContent], allowsMultipleSelection: false) { result in
@@ -43,8 +39,8 @@ struct OfflineFileImportView: View {
 
     private func importFile(_ url: URL) {
         if let sessionID = runner.importFile(url: url, store: store) {
-            activeSessionID = sessionID
             importError = nil
+            onComplete(sessionID)
         } else {
             importError = "导入失败，请重试"
         }

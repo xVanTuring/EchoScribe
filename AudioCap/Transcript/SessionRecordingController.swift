@@ -12,8 +12,11 @@ import OSLog
 @Observable
 final class SessionRecordingController {
 
-    let sessionID: UUID
+    /// 首个 take 真正开始录制时才建 session：选了进程却没按开始，就不该在历史里留一条空会话。
+    private(set) var sessionID: UUID?
 
+    private let mode: TranscriptionMode
+    private let processName: String
     private let store: SessionStore
     private let runner: TakeTranscriptionRunner
     /// 实时模式下的流式客户端；停止时用它的"自身音频时间"草稿时间轴直接落盘，
@@ -31,25 +34,29 @@ final class SessionRecordingController {
 
     init(mode: TranscriptionMode, processName: String, store: SessionStore, runner: TakeTranscriptionRunner,
          realtimeClient: QwenStreamingClient? = nil) {
+        self.mode = mode
+        self.processName = processName
         self.store = store
         self.runner = runner
         self.realtimeClient = realtimeClient
-        self.sessionID = store.create(mode: mode, source: .liveCapture(processName: processName)).id
     }
 
     /// Start 按钮按下时、在 recorder.start() 之前调用：清空累积 buffer，新建一个 take。
+    /// 第一次调用时才真正创建 session（懒建，避免选了进程没录留下空会话）。
     func beginTake() {
         lock.lock(); buffer.removeAll(keepingCapacity: true); lock.unlock()
 
+        let sid = sessionID ?? store.create(mode: mode, source: .liveCapture(processName: processName)).id
+        sessionID = sid
         let fileName = "take-\(UUID().uuidString).m4a"
         currentTakeFileName = fileName
-        currentTakeID = store.addTake(sessionID: sessionID, audioFileName: fileName)?.id
+        currentTakeID = store.addTake(sessionID: sid, audioFileName: fileName)?.id
     }
 
     /// 当前 take 的持久化音频文件 URL（原始质量 AAC）。beginTake 之后有效，
     /// 由调用方在 recorder.start() 前设给 recorder.sessionAudioURL，录制器直接写到这里。
     var currentTakeAudioURL: URL? {
-        guard let currentTakeFileName else { return nil }
+        guard let sessionID, let currentTakeFileName else { return nil }
         return store.directory(for: sessionID).appendingPathComponent(currentTakeFileName)
     }
 
@@ -60,7 +67,7 @@ final class SessionRecordingController {
 
     /// recorder.start() 抛错、这一次 Start 没能真正开始录音时调用，撤销 beginTake() 建的空 take。
     func discardCurrentTake() {
-        guard let takeID = currentTakeID else { return }
+        guard let sessionID, let takeID = currentTakeID else { return }
         currentTakeID = nil
         currentTakeFileName = nil
         store.updateTake(sessionID: sessionID, takeID: takeID) { $0.status = .failed(message: "未能开始录音") }
@@ -69,7 +76,7 @@ final class SessionRecordingController {
     /// Stop 按钮按下、recorder.stop() 之后调用（此时 IOProc 已经彻底停止，buffer 不会再变）：
     /// 把累积的 PCM 封成 WAV 落盘，交给 TakeTranscriptionRunner 跑分片转写。
     func finishCurrentTake() {
-        guard let takeID = currentTakeID, let fileName = currentTakeFileName else { return }
+        guard let sessionID, let takeID = currentTakeID, let fileName = currentTakeFileName else { return }
         currentTakeID = nil
         currentTakeFileName = nil
 

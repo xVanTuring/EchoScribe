@@ -11,8 +11,8 @@ struct ProcessSelectionView: View {
     let config: ASRConfig
     let store: SessionStore
     let runner: TakeTranscriptionRunner
-    let onChangeMode: () -> Void
-    let onOpenSettings: () -> Void
+    /// 这次采集/导入产生会话、且本次采集结束时回调：把会话 id 交回上层选中并关闭面板。
+    let onComplete: (UUID) -> Void
 
     @State private var processController = AudioProcessController()
     @State private var tap: ProcessTap?
@@ -34,8 +34,6 @@ struct ProcessSelectionView: View {
 
     var body: some View {
         Form {
-            headerSection
-
             if mode == .offline {
                 offlineSourceSection
             }
@@ -60,7 +58,11 @@ struct ProcessSelectionView: View {
                                 recorder.sessionAudioURL = sessionController?.currentTakeAudioURL
                             },
                             onStartFailed: { sessionController?.discardCurrentTake() },
-                            onStop: { sessionController?.finishCurrentTake() }
+                            onStop: {
+                                sessionController?.finishCurrentTake()
+                                // 录完立刻带用户去看这个会话（离线转写进度 / 实时草稿），面板收起。
+                                if let sid = sessionController?.sessionID { onComplete(sid) }
+                            }
                         )
                         .onChange(of: recorder.isRecording) { wasRecording, isRecording in
                             // 每个 recorder 只录一个文件，停止后重建以便下次重新开始
@@ -76,6 +78,14 @@ struct ProcessSelectionView: View {
         }
         .formStyle(.grouped)
         .task { processController.activate() }
+        .onDisappear {
+            // 面板关闭 / 切换模式：收尾。若还在录制（用户没按停止就关了），先把这条 take 落定。
+            if recorder?.isRecording == true {
+                recorder?.stop()
+                sessionController?.finishCurrentTake()
+            }
+            teardownTap()
+        }
     }
 
     // MARK: - Sections
@@ -93,34 +103,9 @@ struct ProcessSelectionView: View {
 
     private var importFileSection: some View {
         Section {
-            OfflineFileImportView(store: store, runner: runner)
+            OfflineFileImportView(store: store, runner: runner, onComplete: onComplete)
         } header: {
             Text("导入文件转写").font(.headline)
-        }
-    }
-
-    private var headerSection: some View {
-        Section {
-            HStack {
-                Label(mode.title, systemImage: mode.systemImage)
-                    .font(.headline)
-                Spacer()
-                Button {
-                    // 切换模式前先停当前录制
-                    recorder?.stop()
-                    teardownTap()
-                    onChangeMode()
-                } label: {
-                    Label("切换模式", systemImage: "arrow.triangle.2.circlepath")
-                }
-                .disabled(recorder?.isRecording == true)
-
-                Button {
-                    onOpenSettings()
-                } label: {
-                    Image(systemName: "gearshape")
-                }
-            }
         }
     }
 
@@ -172,6 +157,8 @@ struct ProcessSelectionView: View {
 
     @ViewBuilder
     private var transcriptSection: some View {
+        // 实时模式：录制时显示低延迟预览与悬浮字幕。停止后会跳到会话详情看完整结果，
+        // 所以这里不再内嵌 SessionDetailView（详情统一在主窗口右侧）。
         if mode == .realtime, let realtime {
             TranscriptView(client: realtime)
 
@@ -185,10 +172,6 @@ struct ProcessSelectionView: View {
                     Label("悬浮字幕", systemImage: "text.bubble")
                 }
             }
-        }
-
-        if let sessionController {
-            SessionDetailView(store: store, runner: runner, sessionID: sessionController.sessionID)
         }
     }
 

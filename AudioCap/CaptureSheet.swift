@@ -1,0 +1,71 @@
+import SwiftUI
+
+/// 「＋ 新建」弹出的录制/导入面板。两步：先选模式（实时/离线），再选来源采集或导入文件。
+/// 采集停止 / 文件导入完成后，通过 onFinish 把新会话 id 交回主窗口选中并收起面板；
+/// 用户直接关闭（没产生会话）则回传 nil。
+@MainActor
+struct CaptureSheet: View {
+    let config: ASRConfig
+    let store: SessionStore
+    let runner: TakeTranscriptionRunner
+    /// 结束回调：传新会话 id（主窗口据此选中）或 nil（仅关闭）。
+    let onFinish: (UUID?) -> Void
+
+    @State private var mode: TranscriptionMode?
+    @State private var showSettings = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            Divider()
+
+            if let mode {
+                ProcessSelectionView(
+                    mode: mode,
+                    config: config,
+                    store: store,
+                    runner: runner,
+                    onComplete: { onFinish($0) }
+                )
+            } else {
+                ModeSelectionView(
+                    config: config,
+                    onSelect: { mode = $0 }
+                )
+            }
+        }
+        .frame(minWidth: 640, minHeight: 540)
+        .sheet(isPresented: $showSettings) {
+            SettingsView(config: config)
+        }
+    }
+
+    private var header: some View {
+        HStack(spacing: 12) {
+            if let mode {
+                Button {
+                    self.mode = nil     // 返回模式选择；ProcessSelectionView 消失时会自动收尾录制
+                } label: {
+                    Label("切换模式", systemImage: "chevron.left")
+                }
+                Label(mode.title, systemImage: mode.systemImage)
+                    .font(.headline)
+            } else {
+                Text("新建").font(.headline)
+            }
+
+            Spacer()
+
+            Button {
+                showSettings = true
+            } label: {
+                Image(systemName: "gearshape")
+            }
+            .help("服务器设置")
+
+            Button("关闭") { onFinish(nil) }
+                .keyboardShortcut(.cancelAction)
+        }
+        .padding(12)
+    }
+}

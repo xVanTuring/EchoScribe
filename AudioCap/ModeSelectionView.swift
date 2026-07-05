@@ -5,7 +5,6 @@ import SwiftUI
 struct ModeSelectionView: View {
     let config: ASRConfig
     let onSelect: (TranscriptionMode) -> Void
-    let onOpenSettings: () -> Void
 
     var body: some View {
         VStack(spacing: 24) {
@@ -29,13 +28,8 @@ struct ModeSelectionView: View {
                 }
             }
 
-            Button {
-                onOpenSettings()
-            } label: {
-                Label("服务器设置", systemImage: "gearshape")
-            }
-            .controlSize(.large)
-
+            // 服务器地址一栏（只读展示）；改地址走右上角齿轮，不再单独放一个设置按钮，
+            // 免得跟面板顶部的齿轮重复。
             VStack(spacing: 2) {
                 Text("实时：\(config.realtimeBaseURL)")
                 Text("离线：\(config.offlineBaseURL)")
@@ -44,7 +38,7 @@ struct ModeSelectionView: View {
             .foregroundStyle(.tertiary)
         }
         .padding(40)
-        .frame(minWidth: 620, minHeight: 460)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func modeCard(_ mode: TranscriptionMode) -> some View {
