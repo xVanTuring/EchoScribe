@@ -26,8 +26,13 @@ struct TranscriptSegment: Identifiable, Hashable, Codable {
     }
 }
 
-/// SRT / VTT 字幕文本生成。
+/// SRT / VTT 字幕 + 纯文本生成。
 enum SubtitleExporter {
+    /// 纯文本：每句一行，不带时间戳。
+    static func plainText(_ segments: [TranscriptSegment]) -> String {
+        segments.map(\.text).joined(separator: "\n")
+    }
+
     static func srt(_ segments: [TranscriptSegment]) -> String {
         segments.enumerated().map { index, seg in
             "\(index + 1)\n\(timestamp(seg.start, comma: true)) --> \(timestamp(seg.end, comma: true))\n\(seg.text)\n"

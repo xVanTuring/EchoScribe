@@ -17,11 +17,16 @@ struct MediaTranscriptPlayerView: View {
     @State private var timeObserver: Any?
     @State private var activeSegmentID: TranscriptSegment.ID?
 
+    // 悬浮字幕（外部窗口，随播放进度累加显示，类似实时字幕）
+    @State private var subtitleModel: PlaybackSubtitleModel
+    @State private var subtitlePanel: PlaybackSubtitlePanel?
+
     init(urls: [URL], segments: [TranscriptSegment]) {
         self.urls = urls
         self.segments = segments
         // 单个 take：直接用它的 URL；多个 take：先给个空播放器，.task 里异步拼好 composition 再换上去。
         _player = State(initialValue: urls.count == 1 ? AVPlayer(url: urls[0]) : AVPlayer())
+        _subtitleModel = State(initialValue: PlaybackSubtitleModel(segments: segments))
     }
 
     var body: some View {
@@ -42,6 +47,19 @@ struct MediaTranscriptPlayerView: View {
                 }
             }
             .frame(minHeight: 260)
+
+            HStack {
+                Spacer()
+                Button {
+                    if subtitlePanel == nil {
+                        subtitlePanel = PlaybackSubtitlePanel(model: subtitleModel)
+                    }
+                    subtitlePanel?.show()
+                } label: {
+                    Label("悬浮字幕", systemImage: "text.bubble")
+                }
+                .controlSize(.small)
+            }
 
             // 用 ScrollView + LazyVStack 而不是 List：这个视图外层始终嵌在别的滚动容器里
             // （历史详情的 ScrollView / 新建页的 Form），List 嵌在滚动容器里拿不到有界高度、
@@ -74,7 +92,11 @@ struct MediaTranscriptPlayerView: View {
             }
         }
         .onAppear { installTimeObserver() }
-        .onDisappear { removeTimeObserver() }
+        .onDisappear {
+            removeTimeObserver()
+            subtitlePanel?.close()
+            subtitlePanel = nil
+        }
     }
 
     private var currentSubtitle: String? {
@@ -92,6 +114,7 @@ struct MediaTranscriptPlayerView: View {
             // 回调已通过 queue: .main 保证在主线程执行，用 assumeIsolated 告知类型检查器。
             MainActor.assumeIsolated {
                 currentTime = time.seconds
+                subtitleModel.currentTime = time.seconds
                 activeSegmentID = segments.first { currentTime >= $0.start && currentTime < $0.end }?.id
             }
         }

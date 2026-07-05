@@ -33,6 +33,15 @@ final class SubtitleExporterTests: XCTestCase {
         XCTAssertEqual(SubtitleExporter.srt([]), "")
     }
 
+    func testPlainTextIsOneLinePerSegmentWithoutTimestamps() {
+        let segments = [
+            TranscriptSegment(start: 0, end: 1.5, text: "你好。"),
+            TranscriptSegment(start: 1.5, end: 3, text: "再见。")
+        ]
+        XCTAssertEqual(SubtitleExporter.plainText(segments), "你好。\n再见。")
+        XCTAssertEqual(SubtitleExporter.plainText([]), "")
+    }
+
     func testTimestampClampsNegativeTime() {
         let segments = [TranscriptSegment(start: -1, end: 1, text: "x")]
         let srt = SubtitleExporter.srt(segments)

@@ -62,8 +62,9 @@ struct SessionDetailView: View {
                 Menu {
                     Button("导出 SRT 字幕…") { export(session, as: .srt) }
                     Button("导出 VTT 字幕…") { export(session, as: .vtt) }
+                    Button("导出纯文本…") { export(session, as: .txt) }
                 } label: {
-                    Label("导出字幕", systemImage: "square.and.arrow.up")
+                    Label("导出", systemImage: "square.and.arrow.up")
                 }
             }
         }
@@ -98,7 +99,7 @@ struct SessionDetailView: View {
         }
     }
 
-    private enum ExportFormat { case srt, vtt }
+    private enum ExportFormat { case srt, vtt, txt }
 
     private func export(_ session: SessionRecord, as format: ExportFormat) {
         let segments = session.globalSegments
@@ -107,6 +108,7 @@ struct SessionDetailView: View {
         switch format {
         case .srt: text = SubtitleExporter.srt(segments); ext = "srt"
         case .vtt: text = SubtitleExporter.vtt(segments); ext = "vtt"
+        case .txt: text = SubtitleExporter.plainText(segments); ext = "txt"
         }
 
         let panel = NSSavePanel()
