@@ -23,6 +23,12 @@ targets:
           - "Info.plist"
           - "AudioCap.entitlements"
           - "Config/Main.xcconfig"
+    # AVKit 只被 Swift import，没有 ObjC 符号强制自动链接；不显式链接的话，脱离 Xcode/lldb
+    # 直接跑 .app（比如从 Finder/`open` 启动）时，VideoPlayer 首次为 AVPlayerView 建 class
+    # metadata 会因为拿不到父类符号而 SIGABRT（getSuperclassMetadata 失败），这是 AVKit 一个
+    # 老 bug（FB8928032）。显式链接强制 dyld 提前绑定好。
+    dependencies:
+      - sdk: AVKit.framework
     settings:
       base:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
