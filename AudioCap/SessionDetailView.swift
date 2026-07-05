@@ -78,6 +78,9 @@ struct SessionDetailView: View {
                 case .recording:
                     Image(systemName: "record.circle.fill").foregroundStyle(.red)
                     Text("录制中…")
+                case .queued:
+                    Image(systemName: "clock").foregroundStyle(.secondary)
+                    Text("排队中…").foregroundStyle(.secondary)
                 case .uploading(let fraction):
                     ProgressView(value: fraction).frame(width: 120)
                     Text("上传中 \(Int(fraction * 100))%")

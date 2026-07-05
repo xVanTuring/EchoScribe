@@ -46,7 +46,7 @@ final class TakeTranscriptionRunnerTests: XCTestCase {
         while Date() < deadline {
             if let status = store.session(sessionID)?.takes.first(where: { $0.id == takeID })?.status {
                 switch status {
-                case .transcribing, .recording, .uploading: break
+                case .transcribing, .recording, .uploading, .queued: break
                 default: return status
                 }
             }
@@ -196,6 +196,60 @@ final class TakeTranscriptionRunnerTests: XCTestCase {
         // 回退后确实重新走了 /async 上传。
         XCTAssertTrue(MockASRURLProtocol.receivedURLPaths.contains { $0.hasSuffix("/async") },
                       "\(MockASRURLProtocol.receivedURLPaths)")
+    }
+
+    /// 每次转写都占住一段固定时间，记录同一时刻的在跑峰值，用来断言并发额度被遵守。
+    private final class GatedBackend: OfflineASRBackend, @unchecked Sendable {
+        private let lock = NSLock()
+        private var current = 0
+        private(set) var peak = 0
+        private let holdNanos: UInt64
+        init(holdMs: UInt64 = 150) { holdNanos = holdMs * 1_000_000 }
+
+        private func hold() async {
+            lock.lock(); current += 1; peak = max(peak, current); lock.unlock()
+            try? await Task.sleep(nanoseconds: holdNanos)
+            lock.lock(); current -= 1; lock.unlock()
+        }
+
+        func transcribe(wav: Data, onUpload: @escaping (Double) -> Void, onTaskID: @escaping (String) -> Void,
+                        onProgress: @escaping (Int, Int) -> Void, onPartial: @escaping (TranscriptionResult) -> Void) async throws -> TranscriptionResult {
+            onTaskID("gated"); await hold()
+            return TranscriptionResult(text: "ok", language: "", segments: [])
+        }
+        func resumeTask(taskID: String, onProgress: @escaping (Int, Int) -> Void,
+                        onPartial: @escaping (TranscriptionResult) -> Void) async throws -> TranscriptionResult {
+            await hold()
+            return TranscriptionResult(text: "ok", language: "", segments: [])
+        }
+    }
+
+    private func submitThree(concurrency: Int, backend: GatedBackend) async -> (SessionStore, [UUID]) {
+        let store = makeStore()
+        let runner = TakeTranscriptionRunner(backend: backend, concurrency: concurrency)
+        let session = store.create(mode: .offline, source: .liveCapture(processName: "T"))
+        var ids: [UUID] = []
+        for _ in 0..<3 { ids.append(store.addTake(sessionID: session.id, audioFileName: "x.wav")!.id) }
+        for id in ids { runner.run(sessionID: session.id, takeID: id, pcm: toneData(seconds: 1), duration: 1, store: store) }
+        for id in ids { _ = await waitUntilSettled(sessionID: session.id, takeID: id, store: store, timeout: 8) }
+        return (store, ids)
+    }
+
+    func testConcurrencyLimitOneRunsOneAtATime() async throws {
+        let backend = GatedBackend(holdMs: 150)
+        let (store, ids) = await submitThree(concurrency: 1, backend: backend)
+        XCTAssertEqual(backend.peak, 1, "并发=1 时同一时刻最多只应有一个转写在跑")
+        for id in ids {
+            guard case .done = store.session(store.sessions.first!.id)?.takes.first(where: { $0.id == id })?.status else {
+                return XCTFail("all three should finish")
+            }
+        }
+    }
+
+    func testConcurrencyLimitTwoRunsTwoInParallel() async throws {
+        let backend = GatedBackend(holdMs: 200)
+        _ = await submitThree(concurrency: 2, backend: backend)
+        XCTAssertEqual(backend.peak, 2, "并发=2、三个任务时应出现两个同时在跑")
     }
 
     func testImportFileCopiesFileAndTranscribes() async throws {

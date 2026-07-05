@@ -47,6 +47,17 @@ struct SettingsView: View {
                             .autocorrectionDisabled()
                     }
                 }
+
+                Section {
+                    Stepper(value: $config.offlineConcurrency, in: 1...6) {
+                        LabeledContent("离线并发数", value: "\(config.offlineConcurrency)")
+                    }
+                } header: {
+                    Text("离线并发")
+                } footer: {
+                    Text("同时进行的离线转写任务数（拖入多个文件时按此并发）。后端 GPU 是串行的，这里主要控制同时上传/解码的文件数。默认 1。")
+                        .font(.caption)
+                }
             }
             .formStyle(.grouped)
 

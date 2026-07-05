@@ -2,6 +2,7 @@ import SwiftUI
 
 /// 应用主界面：以会话为中心的单窗口。侧栏是所有持久化 session（按更新时间倒序），
 /// 选中查看详情；工具栏「＋」弹出录制/导入面板、齿轮进设置；右键删除。
+/// 支持把音视频文件直接拖进侧栏创建离线转写任务（可多个，按设置里的并发数执行）。
 @MainActor
 struct SessionListView: View {
     let store: SessionStore
@@ -9,6 +10,8 @@ struct SessionListView: View {
     @Binding var selection: UUID?
     let onNew: () -> Void
     let onOpenSettings: () -> Void
+
+    @State private var isDropTargeted = false
 
     var body: some View {
         NavigationSplitView {
@@ -26,10 +29,24 @@ struct SessionListView: View {
                     ContentUnavailableView {
                         Label("还没有会话", systemImage: "waveform")
                     } description: {
-                        Text("点右上角 ＋ 开始录制或导入文件")
+                        Text("点右上角 ＋，或把音视频文件拖进来")
                     } actions: {
                         Button("新建", systemImage: "plus", action: onNew)
                     }
+                }
+            }
+            // 拖入文件 → 每个文件建一个离线转写任务，选中第一个。多个文件按并发额度排队执行。
+            .dropDestination(for: URL.self) { urls, _ in
+                let ids = urls.filter(\.isFileURL).compactMap { runner.importFile(url: $0, store: store) }
+                if let first = ids.first { selection = first }
+                return !ids.isEmpty
+            } isTargeted: { isDropTargeted = $0 }
+            .overlay {
+                if isDropTargeted {
+                    RoundedRectangle(cornerRadius: 8)
+                        .strokeBorder(.tint, lineWidth: 2)
+                        .padding(4)
+                        .allowsHitTesting(false)
                 }
             }
             .navigationTitle("AudioCap")
@@ -84,6 +101,8 @@ private struct SessionRow: View {
             switch session.overallStatus {
             case .recording:
                 Label("录制中", systemImage: "record.circle.fill").foregroundStyle(.red)
+            case .queued:
+                Label("排队中", systemImage: "clock").foregroundStyle(.secondary)
             case .uploading:
                 Label("上传中", systemImage: "arrow.up.circle").foregroundStyle(.orange)
             case .transcribing:

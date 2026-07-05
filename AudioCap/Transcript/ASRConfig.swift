@@ -41,12 +41,18 @@ final class ASRConfig {
     var apiKey: String { didSet { persist() } }
     /// 强制识别语言，空=自动检测。例如 Chinese / English
     var language: String { didSet { persist() } }
+    /// 同时进行的离线转写任务数上限（拖入多个文件时按此并发执行）；最小 1，默认 1。
+    /// 注意：不要在这个 didSet 里给自己赋值——@Observable 下属性是计算属性包装，
+    /// 自赋值会再次走 setter→didSet 无限递归、爆栈崩溃。取值处（init 归一、Stepper 1...6、
+    /// 消费方 max(1,)）已经保证下限，这里只负责持久化。
+    var offlineConcurrency: Int { didSet { persist() } }
 
     private enum Keys {
-        static let realtime = "asr.realtimeBaseURL"
-        static let offline  = "asr.offlineBaseURL"
-        static let apiKey   = "asr.apiKey"
-        static let language = "asr.language"
+        static let realtime    = "asr.realtimeBaseURL"
+        static let offline     = "asr.offlineBaseURL"
+        static let apiKey      = "asr.apiKey"
+        static let language    = "asr.language"
+        static let concurrency = "asr.offlineConcurrency"
     }
 
     private let defaults: UserDefaults
@@ -59,6 +65,8 @@ final class ASRConfig {
         offlineBaseURL  = defaults.string(forKey: Keys.offline)  ?? "http://127.0.0.1:8000"
         apiKey          = defaults.string(forKey: Keys.apiKey)   ?? ""
         language        = defaults.string(forKey: Keys.language) ?? ""
+        let c = defaults.integer(forKey: Keys.concurrency)   // 缺省/非法时为 0 → 归一到 1
+        offlineConcurrency = c > 0 ? c : 1
     }
 
     private func persist() {
@@ -66,6 +74,7 @@ final class ASRConfig {
         defaults.set(offlineBaseURL,  forKey: Keys.offline)
         defaults.set(apiKey,          forKey: Keys.apiKey)
         defaults.set(language,        forKey: Keys.language)
+        defaults.set(offlineConcurrency, forKey: Keys.concurrency)
     }
 
     // MARK: - 派生 URL

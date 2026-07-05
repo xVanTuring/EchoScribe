@@ -32,6 +32,9 @@ struct MainView: View {
             // loadAll 之后立即续查上次中断、但服务端任务还在跑的离线转写（断线重连）。
             runner.resumeInterrupted(store: store)
         }
+        .onChange(of: config.offlineConcurrency) { _, n in
+            runner.updateConcurrency(n)   // 设置里改了并发数，提高时立刻放行排队中的任务
+        }
         .sheet(isPresented: $showCapture) {
             CaptureSheet(config: config, store: store, runner: runner) { newSessionID in
                 if let newSessionID { selectedSessionID = newSessionID }

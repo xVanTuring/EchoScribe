@@ -16,6 +16,8 @@ enum SourceKind: Codable, Hashable {
 /// 单个 take（一次 Start→Stop 录制，或一次文件导入）的转写状态。
 enum TakeStatus: Codable, Hashable {
     case recording
+    /// 离线：已入队，等待空闲的并发额度（可在设置里配置同时跑几个，默认 1）。
+    case queued
     /// 离线：整段音频正在上传（fraction 0.0~1.0）。上传完拿到 task_id 后转入 .transcribing。
     case uploading(fraction: Double)
     case transcribing(done: Int, total: Int)
@@ -89,7 +91,7 @@ struct SessionRecord: Codable, Identifiable, Hashable {
         }
         if let inProgress = takes.first(where: {
             switch $0.status {
-            case .recording, .uploading, .transcribing: true
+            case .recording, .queued, .uploading, .transcribing: true
             default: false
             }
         }) {

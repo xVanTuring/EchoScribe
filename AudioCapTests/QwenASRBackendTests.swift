@@ -149,6 +149,14 @@ final class QwenASRBackendTests: XCTestCase {
         }
     }
 
+    func testOfflineConcurrencySetterDoesNotRecurseAndPersists() {
+        // 回归：offlineConcurrency 的 didSet 曾经给自己赋值，@Observable 下会无限递归爆栈。
+        let config = ASRConfig(defaults: defaults)
+        config.offlineConcurrency = 4
+        XCTAssertEqual(config.offlineConcurrency, 4)
+        XCTAssertEqual(ASRConfig(defaults: defaults).offlineConcurrency, 4)   // 已落盘
+    }
+
     func testReportsTaskIDToCallback() async throws {
         MockASRURLProtocol.responses = [.init(statusCode: 200, body: Data(#"{"text":"ok"}"#.utf8))]
         var reportedTaskID: String?

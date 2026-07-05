@@ -55,7 +55,7 @@ final class SessionStore {
                 case .recording:
                     record.takes[i].status = .failed(message: "录制中断，请重试")
                     mutated = true
-                case .uploading, .transcribing:
+                case .queued, .uploading, .transcribing:
                     record.takes[i].status = .failed(message: "转写中断，请重试")
                     mutated = true
                 default:
