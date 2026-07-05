@@ -11,7 +11,7 @@ struct SettingsView: View {
             Form {
                 Section {
                     LabeledContent("地址") {
-                        TextField("http://192.168.31.91:8000", text: $config.realtimeBaseURL)
+                        TextField("http://127.0.0.1:8000", text: $config.realtimeBaseURL)
                             .textFieldStyle(.roundedBorder)
                             .autocorrectionDisabled()
                     }
@@ -24,7 +24,7 @@ struct SettingsView: View {
 
                 Section {
                     LabeledContent("地址") {
-                        TextField("http://192.168.31.91:8000", text: $config.offlineBaseURL)
+                        TextField("http://127.0.0.1:8000", text: $config.offlineBaseURL)
                             .textFieldStyle(.roundedBorder)
                             .autocorrectionDisabled()
                     }

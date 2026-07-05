@@ -1,5 +1,10 @@
 import SwiftUI
 
+private enum OfflineSource: Hashable {
+    case liveCapture
+    case importFile
+}
+
 @MainActor
 struct ProcessSelectionView: View {
     let mode: TranscriptionMode
@@ -19,27 +24,39 @@ struct ProcessSelectionView: View {
     @State private var saveToFile = false
     @State private var subtitlePanel: FloatingSubtitlePanel?
 
+    // 离线模式下二选一：采集运行中的 App，或直接导入现成的音视频文件
+    @State private var offlineSource: OfflineSource = .liveCapture
+
     var body: some View {
         Form {
             headerSection
-            sourceSection
-            optionsSection
 
-            if let tap {
-                if let errorMessage = tap.errorMessage {
-                    Text(errorMessage)
-                        .font(.headline)
-                        .foregroundStyle(.red)
-                } else if let recorder {
-                    RecordingView(recorder: recorder)
-                        .onChange(of: recorder.isRecording) { wasRecording, isRecording in
-                            // 每个 recorder 只录一个文件，停止后重建以便下次重新开始
-                            if wasRecording, !isRecording {
-                                createRecorder()
+            if mode == .offline {
+                offlineSourceSection
+            }
+
+            if mode == .offline, offlineSource == .importFile {
+                importFileSection
+            } else {
+                sourceSection
+                optionsSection
+
+                if let tap {
+                    if let errorMessage = tap.errorMessage {
+                        Text(errorMessage)
+                            .font(.headline)
+                            .foregroundStyle(.red)
+                    } else if let recorder {
+                        RecordingView(recorder: recorder)
+                            .onChange(of: recorder.isRecording) { wasRecording, isRecording in
+                                // 每个 recorder 只录一个文件，停止后重建以便下次重新开始
+                                if wasRecording, !isRecording {
+                                    createRecorder()
+                                }
                             }
-                        }
 
-                    transcriptSection
+                        transcriptSection
+                    }
                 }
             }
         }
@@ -48,6 +65,25 @@ struct ProcessSelectionView: View {
     }
 
     // MARK: - Sections
+
+    private var offlineSourceSection: some View {
+        Section {
+            Picker("音频来源", selection: $offlineSource) {
+                Text("采集运行中的 App").tag(OfflineSource.liveCapture)
+                Text("导入音频/视频文件").tag(OfflineSource.importFile)
+            }
+            .pickerStyle(.segmented)
+            .disabled(recorder?.isRecording == true)
+        }
+    }
+
+    private var importFileSection: some View {
+        Section {
+            OfflineFileImportView(config: config)
+        } header: {
+            Text("导入文件转写").font(.headline)
+        }
+    }
 
     private var headerSection: some View {
         Section {

@@ -66,58 +66,23 @@ final class QwenOfflineClient: AudioSink, @unchecked Sendable {
     // MARK: - 上传
 
     private func upload(_ wav: Data) {
-        guard let url = config.offlineTranscriptionsURL else {
-            fail("离线服务地址无效：\(config.offlineBaseURL)"); return
-        }
-
-        let boundary = "Boundary-\(UUID().uuidString)"
-        var req = URLRequest(url: url)
-        req.httpMethod = "POST"
-        req.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
-        let key = config.apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !key.isEmpty { req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization") }
-
-        var body = Data()
-        func field(_ name: String, _ value: String) {
-            body.appendString("--\(boundary)\r\n")
-            body.appendString("Content-Disposition: form-data; name=\"\(name)\"\r\n\r\n")
-            body.appendString("\(value)\r\n")
-        }
-        field("model", config.offlineModel)
-        let lang = config.language.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !lang.isEmpty { field("language", lang) }
-
-        body.appendString("--\(boundary)\r\n")
-        body.appendString("Content-Disposition: form-data; name=\"file\"; filename=\"audio.wav\"\r\n")
-        body.appendString("Content-Type: audio/wav\r\n\r\n")
-        body.append(wav)
-        body.appendString("\r\n")
-        body.appendString("--\(boundary)--\r\n")
-
         let t0 = CFAbsoluteTimeGetCurrent()
-        let task = session.uploadTask(with: req, from: body) { [weak self] data, resp, err in
+        Task { [weak self] in
             guard let self else { return }
-            let ms = (CFAbsoluteTimeGetCurrent() - t0) * 1000
-            if let err {
-                self.fail("请求失败：\(err.localizedDescription)"); return
+            do {
+                let result = try await OfflineTranscriptionAPI.transcribe(wav: wav, config: self.config, session: self.session)
+                let ms = (CFAbsoluteTimeGetCurrent() - t0) * 1000
+                self.onMain {
+                    self.resultText = result.text
+                    self.language = result.language
+                    self.elapsedMs = ms
+                    self.status = .done
+                }
+                self.logger.info("offline transcription done in \(Int(ms))ms")
+            } catch {
+                self.fail(error.localizedDescription)
             }
-            guard let http = resp as? HTTPURLResponse else { self.fail("无 HTTP 响应"); return }
-            guard (200..<300).contains(http.statusCode), let data else {
-                let msg = data.flatMap { String(data: $0, encoding: .utf8) } ?? ""
-                self.fail("HTTP \(http.statusCode) \(msg)"); return
-            }
-            let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-            let text = obj?["text"] as? String ?? (String(data: data, encoding: .utf8) ?? "")
-            let lang = obj?["language"] as? String ?? ""
-            self.onMain {
-                self.resultText = text.trimmingCharacters(in: .whitespacesAndNewlines)
-                self.language = lang
-                self.elapsedMs = ms
-                self.status = .done
-            }
-            self.logger.info("offline transcription done in \(Int(ms))ms")
         }
-        task.resume()
     }
 
     private func fail(_ msg: String) {
