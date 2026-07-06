@@ -9,7 +9,8 @@ options:
     macOS: "15.0"
   createIntermediateGroups: true
   minimumXcodeGenVersion: "2.40.0"
-  developmentLanguage: zh-Hans
+  # 源语言 = 英文：Localizable.xcstrings 的 key 就是英文原文，zh-Hans 作为翻译。
+  developmentLanguage: en
 settings:
   base:
     ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: "YES"

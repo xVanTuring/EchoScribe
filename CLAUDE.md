@@ -98,7 +98,7 @@ The offline flow is **resilient to disconnects** end to end. The status timeline
 
 ## Localization
 
-The app ships full zh-Hans/en localization via `AudioCap/Localizable.xcstrings` (source language `zh-Hans`). Any new user-facing string (button labels, menu items, status text, alerts) must get an `"en"` translation added to that catalog — don't leave a newly added string catalog-less, and don't concatenate two languages in one string (e.g. `"EN 中文"`); add a real per-language entry instead. Existing entries only carry an `"en"` localization (zh-Hans falls back to the key itself, since it's the source language) — follow that pattern for new keys.
+The app ships full en/zh-Hans localization via `AudioCap/Localizable.xcstrings` (source language `en` — the key *is* the English string). Any new user-facing string (button labels, menu items, status text, alerts) must be written as an **English** SwiftUI literal (so it participates in `LocalizedStringKey` lookup) and get a `"zh-Hans"` translation added to that catalog — don't leave a newly added string catalog-less, and don't concatenate two languages in one string (e.g. `"EN 中文"`); add a real per-language entry instead. Entries carry only a `"zh-Hans"` localization (English falls back to the key itself, since it's the source language) — follow that pattern for new keys. Chinese logger/thrown-error diagnostics were intentionally English-ized too; keep new log/error strings English.
 
 ## Permissions & entitlements
 
