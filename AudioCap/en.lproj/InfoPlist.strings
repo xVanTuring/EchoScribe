@@ -1,0 +1,3 @@
+"CFBundleDisplayName" = "EchoScribe";
+"NSAudioCaptureUsageDescription" = "Please allow access in order to capture audio from other apps.";
+"NSLocalNetworkUsageDescription" = "Connect to the Qwen3-ASR transcription service on your local network.";

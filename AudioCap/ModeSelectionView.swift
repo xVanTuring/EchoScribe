@@ -31,8 +31,8 @@ struct ModeSelectionView: View {
             // 服务器地址一栏（只读展示）；改地址走右上角齿轮，不再单独放一个设置按钮，
             // 免得跟面板顶部的齿轮重复。
             VStack(spacing: 2) {
-                Text("实时：\(config.realtimeBaseURL)")
-                Text("离线：\(config.offlineBaseURL)")
+                Text("实时：") + Text(config.realtimeBaseURL)
+                Text("离线：") + Text(config.offlineBaseURL)
             }
             .font(.caption.monospaced())
             .foregroundStyle(.tertiary)
@@ -47,10 +47,10 @@ struct ModeSelectionView: View {
                 .font(.system(size: 44, weight: .medium))
                 .foregroundStyle(.tint)
                 .frame(height: 52)
-            Text(mode.title)
+            Text(LocalizedStringKey(mode.title))
                 .font(.title2.bold())
                 .foregroundStyle(.primary)
-            Text(mode.subtitle)
+            Text(LocalizedStringKey(mode.subtitle))
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)

@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <!-- Background: teal gradient (voice capture -> transcription theme) -->
+    <linearGradient id="bg" x1="512" y1="100" x2="512" y2="924" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#5EEAD4"/>
+      <stop offset="0.55" stop-color="#14B8A6"/>
+      <stop offset="1" stop-color="#0F766E"/>
+    </linearGradient>
+    <!-- Top sheen for a subtle glassy highlight -->
+    <linearGradient id="sheen" x1="512" y1="100" x2="512" y2="560" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.42"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <!-- Soft white-to-cool-white for the glyph, gives gentle depth -->
+    <linearGradient id="glyph" x1="512" y1="362" x2="512" y2="662" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#E3FFFA"/>
+    </linearGradient>
+    <filter id="bodyShadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="20" stdDeviation="26" flood-color="#083D3A" flood-opacity="0.38"/>
+    </filter>
+    <filter id="glyphShadow" x="-40%" y="-40%" width="180%" height="180%">
+      <feDropShadow dx="0" dy="10" stdDeviation="16" flood-color="#053B38" flood-opacity="0.28"/>
+    </filter>
+  </defs>
+
+  <!-- Rounded-rectangle body (Apple "squircle" proportions) with contact shadow -->
+  <g filter="url(#bodyShadow)">
+    <rect x="100" y="100" width="824" height="824" rx="186" ry="186" fill="url(#bg)"/>
+  </g>
+  <rect x="100" y="100" width="824" height="824" rx="186" ry="186" fill="url(#sheen)"/>
+
+  <!-- Waveform (capture) resolving into caption lines (transcription) -->
+  <g filter="url(#glyphShadow)" fill="none" stroke="url(#glyph)" stroke-linecap="round">
+    <!-- audio waveform bars -->
+    <g stroke-width="56">
+      <path d="M266 432 V592"/>
+      <path d="M366 372 V652"/>
+      <path d="M466 442 V582"/>
+    </g>
+    <!-- transcribed caption lines -->
+    <g stroke-width="40">
+      <path d="M570 452 H766"/>
+      <path d="M570 512 H726"/>
+      <path d="M570 572 H706"/>
+    </g>
+  </g>
+</svg>

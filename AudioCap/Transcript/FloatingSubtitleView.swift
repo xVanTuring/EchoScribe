@@ -47,7 +47,7 @@ struct FloatingSubtitleView: View {
 
     private var attributedTranscript: AttributedString {
         if client.currentText.isEmpty {
-            var listening = AttributedString("Listening...")
+            var listening = AttributedString(String(localized: "Listening..."))
             listening.foregroundColor = .white.opacity(0.5)
             return listening
         }

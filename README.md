@@ -1,8 +1,9 @@
-# AudioCap · Qwen3-ASR 版
+# EchoScribe 听记 · Qwen3-ASR 版
 
 在 [AudioCap](https://github.com/insidegui/AudioCap)（macOS 进程音频捕获）基础上，接入自建
 **Qwen3-ASR** 服务，支持**实时转录**与**离线转录**两种模式。原始 `live-transcript/AudioCap`
-保持不动，这是一份独立工程（用 XcodeGen 生成）。
+保持不动，这是一份独立工程（用 XcodeGen 生成）。工程内部的 target 名、Bundle ID、数据目录
+仍沿用 `AudioCap`，只是应用显示名换成了「EchoScribe 听记」，避免影响现有签名与已保存的会话数据。
 
 ## 生成 & 构建
 

@@ -20,7 +20,7 @@ cd "$ROOT"
 
 PROJECT="AudioCap.xcodeproj"
 SCHEME="AudioCap"
-PRODUCT="AudioCap"
+PRODUCT="EchoScribe"
 TEAM_ID="T8F5T6HKG8"
 SIGN_IDENTITY="Developer ID Application"
 NOTARY_PROFILE="${NOTARY_PROFILE:-noticky-notary}"

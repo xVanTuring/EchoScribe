@@ -42,7 +42,7 @@ struct OfflineFileImportView: View {
             importError = nil
             onComplete(sessionID)
         } else {
-            importError = "导入失败，请重试"
+            importError = String(localized: "导入失败，请重试")
         }
     }
 }

@@ -125,7 +125,7 @@ final class TakeTranscriptionRunner {
                 try FileManager.default.copyItem(at: url, to: destURL)
             } catch {
                 self.logger.error("拷贝导入文件失败：\(error, privacy: .public)")
-                self.onMain { store?.updateTake(sessionID: sessionID, takeID: takeID) { $0.status = .failed(message: "无法读取该文件") } }
+                self.onMain { store?.updateTake(sessionID: sessionID, takeID: takeID) { $0.status = .failed(message: String(localized: "无法读取该文件")) } }
                 return
             }
             self.onMain {

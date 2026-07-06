@@ -48,7 +48,7 @@ struct CaptureSheet: View {
                 } label: {
                     Label("切换模式", systemImage: "chevron.left")
                 }
-                Label(mode.title, systemImage: mode.systemImage)
+                Label(LocalizedStringKey(mode.title), systemImage: mode.systemImage)
                     .font(.headline)
             } else {
                 Text("新建").font(.headline)

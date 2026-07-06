@@ -49,7 +49,7 @@ struct SessionListView: View {
                         .allowsHitTesting(false)
                 }
             }
-            .navigationTitle("AudioCap")
+            .navigationTitle("听记")
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     Button(action: onNew) { Label("新建", systemImage: "plus") }

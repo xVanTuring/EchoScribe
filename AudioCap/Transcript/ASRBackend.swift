@@ -127,7 +127,7 @@ struct QwenASRBackend: OfflineASRBackend, StreamingASRBackend {
     /// 提交异步转写任务，返回 task_id。用 upload(from:) 走独立 body 才能拿到上传进度回调。
     private func submitAsync(wav: Data, onUpload: @escaping (Double) -> Void) async throws -> String {
         guard let url = config.offlineTranscriptionsAsyncURL else {
-            throw "离线服务地址无效：\(config.offlineBaseURL)"
+            throw String(localized: "离线服务地址无效：") + config.offlineBaseURL
         }
 
         let boundary = "Boundary-\(UUID().uuidString)"
@@ -156,14 +156,14 @@ struct QwenASRBackend: OfflineASRBackend, StreamingASRBackend {
         onUpload(0)
         let delegate = UploadProgressDelegate(onProgress: onUpload)
         let (data, resp) = try await session.upload(for: req, from: body, delegate: delegate)
-        guard let http = resp as? HTTPURLResponse else { throw "无 HTTP 响应" }
+        guard let http = resp as? HTTPURLResponse else { throw String(localized: "无 HTTP 响应") }
         guard (200..<300).contains(http.statusCode) else {
             logger.error("提交离线任务失败：HTTP \(http.statusCode)")
             throw "HTTP \(http.statusCode) \(String(data: data, encoding: .utf8) ?? "")"
         }
         guard let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
               let taskID = obj["task_id"] as? String, !taskID.isEmpty else {
-            throw "/v1/audio/transcriptions/async 响应异常（缺少 task_id）"
+            throw String(localized: "/v1/audio/transcriptions/async 响应异常（缺少 task_id）")
         }
         onUpload(1)
         logger.info("离线任务已提交：task_id=\(taskID, privacy: .public)")
@@ -213,12 +213,12 @@ struct QwenASRBackend: OfflineASRBackend, StreamingASRBackend {
 
             switch poll.status {
             case "done":
-                guard let result = poll.result else { throw "任务已完成但未返回结果" }
+                guard let result = poll.result else { throw String(localized: "任务已完成但未返回结果") }
                 logger.info("任务 \(taskID, privacy: .public) 完成")
                 return Self.parseTranscription(result)
             case "failed":
                 logger.error("任务 \(taskID, privacy: .public) 转写失败：\(poll.error ?? "未知错误", privacy: .public)")
-                throw "转写失败：\(poll.error ?? "未知错误")"
+                throw String(localized: "转写失败：") + (poll.error ?? String(localized: "未知错误"))
             default: // pending / running
                 try await Task.sleep(for: Self.pollInterval)
             }
@@ -257,13 +257,13 @@ struct QwenASRBackend: OfflineASRBackend, StreamingASRBackend {
         addAuth(&req)
 
         let (data, resp) = try await session.data(for: req)
-        guard let http = resp as? HTTPURLResponse else { throw "无 HTTP 响应" }
+        guard let http = resp as? HTTPURLResponse else { throw String(localized: "无 HTTP 响应") }
         if http.statusCode == 404 { throw OfflineTaskGone() }
         guard (200..<300).contains(http.statusCode) else {
             throw OfflineHTTPError(status: http.statusCode, body: String(data: data, encoding: .utf8) ?? "")
         }
         guard let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
-            throw "/v1/tasks 响应异常"
+            throw String(localized: "/v1/tasks 响应异常")
         }
         return TaskPoll(
             status: obj["status"] as? String ?? "",
@@ -302,7 +302,7 @@ struct QwenASRBackend: OfflineASRBackend, StreamingASRBackend {
 
     func streamStart() throws -> String {
         guard let url = config.realtimeURL("/v1/stream/start") else {
-            throw "实时服务地址无效：\(config.realtimeBaseURL)"
+            throw String(localized: "实时服务地址无效：") + config.realtimeBaseURL
         }
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
@@ -314,7 +314,7 @@ struct QwenASRBackend: OfflineASRBackend, StreamingASRBackend {
         req.httpBody = try? JSONSerialization.data(withJSONObject: lang.isEmpty ? [:] : ["language": lang])
 
         let (data, resp, err) = syncRequest(req)
-        if let err { throw "连接实时服务失败：\(err.localizedDescription)" }
+        if let err { throw String(localized: "连接实时服务失败：") + err.localizedDescription }
         guard let resp, (200..<300).contains(resp.statusCode), let data,
               let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
               let sid = obj["session_id"] as? String else {
@@ -325,7 +325,7 @@ struct QwenASRBackend: OfflineASRBackend, StreamingASRBackend {
 
     func streamChunk(sessionID: String, audioFloat32LE: Data) throws -> StreamingPartial {
         guard let url = config.realtimeURL("/v1/stream/chunk?session_id=\(sessionID)") else {
-            throw "实时服务地址无效"
+            throw String(localized: "实时服务地址无效")
         }
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
@@ -334,13 +334,13 @@ struct QwenASRBackend: OfflineASRBackend, StreamingASRBackend {
         req.httpBody = audioFloat32LE
 
         let (data, resp, err) = syncRequest(req)
-        if let err { throw "发送音频失败：\(err.localizedDescription)" }
+        if let err { throw String(localized: "发送音频失败：") + err.localizedDescription }
         guard let data, let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
             throw "/v1/stream/chunk 响应异常（HTTP \(resp?.statusCode ?? -1)）"
         }
         let status = resp?.statusCode ?? 200
         if status >= 400 {
-            throw "服务端：\((obj["detail"] as? String) ?? (obj["error"] as? String) ?? "HTTP \(status)")"
+            throw String(localized: "服务端：") + ((obj["detail"] as? String) ?? (obj["error"] as? String) ?? "HTTP \(status)")
         }
         return StreamingPartial(
             text: (obj["text"] as? String ?? "").strippingASRPromptLeak(),
@@ -350,7 +350,7 @@ struct QwenASRBackend: OfflineASRBackend, StreamingASRBackend {
 
     func streamFinish(sessionID: String) throws -> StreamingPartial {
         guard let url = config.realtimeURL("/v1/stream/finish?session_id=\(sessionID)") else {
-            throw "实时服务地址无效"
+            throw String(localized: "实时服务地址无效")
         }
         var req = URLRequest(url: url)
         req.httpMethod = "POST"

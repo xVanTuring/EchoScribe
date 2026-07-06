@@ -42,7 +42,7 @@ struct RecordingView: View {
             HStack {
                 RecordingIndicator(appIcon: recorder.process.icon, isRecording: recorder.isRecording)
 
-                Text(recorder.isRecording ? "Recording from \(recorder.process.name)" : "Ready to Record from \(recorder.process.name)")
+                (Text(recorder.isRecording ? "Recording from " : "Ready to Record from ") + Text(recorder.process.name))
                     .font(.headline)
                     .contentTransition(.identity)
             }

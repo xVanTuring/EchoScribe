@@ -83,18 +83,18 @@ struct SessionDetailView: View {
                     Text("排队中…").foregroundStyle(.secondary)
                 case .uploading(let fraction):
                     ProgressView(value: fraction).frame(width: 120)
-                    Text("上传中 \(Int(fraction * 100))%")
+                    Text("上传中 ") + Text("\(Int(fraction * 100))%")
                 case .transcribing(let done, let total):
                     if total > 0 {
                         ProgressView(value: Double(done), total: Double(total)).frame(width: 120)
-                        Text("转写中 \(Int((Double(done) / Double(total)) * 100))%")
+                        Text("转写中 ") + Text("\(Int((Double(done) / Double(total)) * 100))%")
                     } else {
                         ProgressView().controlSize(.small)
                         Text("转写中…")
                     }
                 case .done:
                     Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                    Text("完成（\(String(format: "%.1f", take.duration))s）")
+                    Text("完成") + Text("（\(String(format: "%.1f", take.duration))s）")
                 case .failed(let message):
                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red)
                     Text(message).foregroundStyle(.red)
@@ -158,7 +158,7 @@ struct SessionDetailView: View {
                 try text.write(to: saveURL, atomically: true, encoding: .utf8)
                 exportError = nil
             } catch {
-                exportError = "导出失败：\(error.localizedDescription)"
+                exportError = String(localized: "导出失败：") + error.localizedDescription
             }
         }
     }

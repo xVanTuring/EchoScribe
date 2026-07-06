@@ -53,10 +53,10 @@ final class SessionStore {
                 case .transcribing where (record.takes[i].offlineTaskID?.isEmpty == false):
                     break
                 case .recording:
-                    record.takes[i].status = .failed(message: "录制中断，请重试")
+                    record.takes[i].status = .failed(message: String(localized: "录制中断，请重试"))
                     mutated = true
                 case .queued, .uploading, .transcribing:
-                    record.takes[i].status = .failed(message: "转写中断，请重试")
+                    record.takes[i].status = .failed(message: String(localized: "转写中断，请重试"))
                     mutated = true
                 default:
                     break

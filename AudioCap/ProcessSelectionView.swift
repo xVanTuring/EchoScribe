@@ -128,7 +128,7 @@ struct ProcessSelectionView: View {
                             .tag(Optional<AudioProcess>.some(process))
                         }
                     } header: {
-                        Text(group.title)
+                        Text(LocalizedStringKey(group.title))
                     }
                 }
             }

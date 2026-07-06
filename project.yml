@@ -6,11 +6,12 @@ options:
     macOS: "14.4"
   createIntermediateGroups: true
   minimumXcodeGenVersion: "2.40.0"
+  developmentLanguage: zh-Hans
 settings:
   base:
     ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: "YES"
 targets:
-  AudioCap:
+  EchoScribe:
     type: application
     platform: macOS
     # 保留原有 xcconfig：bundle id、版本号、以及关键的 -D ENABLE_TCC_SPI（权限 TCC 私有 API）
@@ -42,12 +43,16 @@ targets:
         ENABLE_PREVIEWS: "YES"
         GENERATE_INFOPLIST_FILE: "YES"
         INFOPLIST_FILE: AudioCap/Info.plist
+        INFOPLIST_KEY_CFBundleDisplayName: "听记"
         INFOPLIST_KEY_NSHumanReadableCopyright: ""
         INFOPLIST_KEY_NSMicrophoneUsageDescription: "Record audio"
         LD_RUNPATH_SEARCH_PATHS:
           - "$(inherited)"
           - "@executable_path/../Frameworks"
         PRODUCT_NAME: "$(TARGET_NAME)"
+        # Swift module name stays AudioCap (matches the source folder / `@testable import`
+        # in AudioCapTests) even though the shipped product is now named/branded EchoScribe.
+        PRODUCT_MODULE_NAME: AudioCap
         SWIFT_EMIT_LOC_STRINGS: "YES"
         SWIFT_VERSION: "5.0"
 
@@ -57,7 +62,7 @@ targets:
     sources:
       - path: AudioCapTests
     dependencies:
-      - target: AudioCap
+      - target: EchoScribe
     settings:
       base:
         CODE_SIGN_STYLE: Automatic
@@ -69,7 +74,7 @@ schemes:
   AudioCap:
     build:
       targets:
-        AudioCap: all
+        EchoScribe: all
         AudioCapTests: [test]
     test:
       config: Debug
