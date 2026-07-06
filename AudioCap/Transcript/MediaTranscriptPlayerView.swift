@@ -297,11 +297,16 @@ struct MediaTranscriptPlayerView: View {
 
     /// 导出第一个 take 的首帧作为封面 + 记下视频宽高比（异步，不阻塞）。纯音频保持 nil（紧凑封面）。
     private func loadThumbnail() async {
-        guard let url = urls.first else { thumbnail = nil; videoAspect = nil; return }
         // .task(id: urls) 会在会话切换时取消并重跑，所以到这里 urls 仍是这次的，直接赋值即可。
-        let image = await Self.firstFrame(of: url)
-        thumbnail = image
-        videoAspect = (image != nil && image!.size.height > 0) ? image!.size.width / image!.size.height : nil
+        if let url = urls.first {
+            let image = await Self.firstFrame(of: url)
+            thumbnail = image
+            videoAspect = (image != nil && image!.size.height > 0) ? image!.size.width / image!.size.height : nil
+        } else {
+            thumbnail = nil
+            videoAspect = nil
+        }
+        refreshDetachedContentIfNeeded()   // 弹窗开着时，用新算出的比例更新窗口的锁定比例
     }
 
     nonisolated private static func firstFrame(of url: URL) async -> NSImage? {
@@ -364,7 +369,7 @@ struct MediaTranscriptPlayerView: View {
             Task {
                 await activate()   // 弹窗播放需要 player 已加载内容
                 detachedWindow.onClose = { isDetached = false }
-                detachedWindow.show(title: title, content: AnyView(DetachedVideoContentView(player: player, segments: segments, captionOptions: captionOptions)))
+                detachedWindow.show(title: title, content: AnyView(DetachedVideoContentView(player: player, segments: segments, captionOptions: captionOptions)), aspect: videoAspect)
                 isDetached = true
             }
         }
@@ -377,7 +382,7 @@ struct MediaTranscriptPlayerView: View {
 
     private func refreshDetachedContentIfNeeded() {
         guard isDetached else { return }
-        detachedWindow.updateContent(AnyView(DetachedVideoContentView(player: player, segments: segments, captionOptions: captionOptions)))
+        detachedWindow.updateContent(AnyView(DetachedVideoContentView(player: player, segments: segments, captionOptions: captionOptions)), aspect: videoAspect)
     }
 
     /// 把多个 take 的音频文件依次拼接成一条无缝时间轴（都是纯音频轨，不涉及视频拼接）。
@@ -537,12 +542,15 @@ final class DetachedVideoWindowController {
     private var window: NSWindow?
     private var hostingView: NSHostingView<AnyView>?
     private var closeObserver: WindowCloseObserver?
+    /// 已经应用到窗口的视频宽高比，避免每次刷新内容都重新 setContentSize（那样会打断用户的手动缩放）。
+    private var appliedAspect: CGFloat?
     /// 用户直接点窗口原生关闭按钮时触发（而不是调用方主动调 close()）。
     var onClose: (() -> Void)?
 
-    func show(title: String, content: AnyView) {
+    func show(title: String, content: AnyView, aspect: CGFloat?) {
         if let window {
             hostingView?.rootView = content
+            applyAspect(aspect, to: window)
             window.makeKeyAndOrderFront(nil)
             return
         }
@@ -550,8 +558,11 @@ final class DetachedVideoWindowController {
         let hostingView = NSHostingView(rootView: content)
         self.hostingView = hostingView
 
+        // 初始尺寸按视频比例给（宽 760，按比例算高），音频用默认 760×500。
+        let w: CGFloat = 760
+        let h: CGFloat = (aspect.flatMap { $0 > 0 ? w / $0 : nil }) ?? 500
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 760, height: 500),
+            contentRect: NSRect(x: 0, y: 0, width: w, height: h),
             styleMask: [.titled, .closable, .resizable, .miniaturizable],
             backing: .buffered,
             defer: false
@@ -564,15 +575,35 @@ final class DetachedVideoWindowController {
         window.delegate = observer
         closeObserver = observer
 
+        applyAspect(aspect, to: window)
         window.center()
         window.makeKeyAndOrderFront(nil)
         self.window = window
     }
 
+    /// 把窗口缩放锁定到视频比例——用户缩放时只能等比例变，视频（resizeAspect）就永远填满窗口、
+    /// 没有 letterbox 黑边。只有比例**变化**时才主动 setContentSize，避免打断用户的手动缩放。
+    /// 音频（无比例）解除锁定，自由缩放。
+    private func applyAspect(_ aspect: CGFloat?, to window: NSWindow) {
+        guard let aspect, aspect > 0 else {
+            window.resizeIncrements = NSSize(width: 1, height: 1)   // 解除比例锁
+            appliedAspect = nil
+            return
+        }
+        let changed = appliedAspect != aspect
+        window.contentAspectRatio = NSSize(width: aspect, height: 1)
+        if changed, let content = window.contentView, content.bounds.width > 0 {
+            let cw = content.bounds.width
+            window.setContentSize(NSSize(width: cw, height: (cw / aspect).rounded()))
+        }
+        appliedAspect = aspect
+    }
+
     /// 会话切换、或转写中新 segments 到达时，刷新窗口里的内容（同一个 player 已经在播新内容了，
     /// 这里只是让字幕跟着换成新的 segments）。
-    func updateContent(_ content: AnyView) {
+    func updateContent(_ content: AnyView, aspect: CGFloat?) {
         hostingView?.rootView = content
+        if let window { applyAspect(aspect, to: window) }
     }
 
     func close() {
@@ -580,5 +611,6 @@ final class DetachedVideoWindowController {
         window = nil
         hostingView = nil
         closeObserver = nil
+        appliedAspect = nil
     }
 }
