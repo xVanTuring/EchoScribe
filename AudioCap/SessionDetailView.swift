@@ -22,7 +22,7 @@ struct SessionDetailView: View {
                     takeRow(session: session, take: take)
                 }
 
-                if isPlayable(session) {
+                if hasPreview(session) {
                     MediaTranscriptPlayerView(
                         urls: session.takes.map { store.audioURL(sessionID: session.id, take: $0) },
                         segments: session.globalSegments
@@ -82,19 +82,20 @@ struct SessionDetailView: View {
                     Image(systemName: "clock").foregroundStyle(.secondary)
                     Text("排队中…").foregroundStyle(.secondary)
                 case .uploading(let fraction):
-                    ProgressView(value: fraction).frame(width: 120)
+                    ProgressView().controlSize(.small)
                     Text("上传中 ") + Text("\(Int(fraction * 100))%")
                 case .transcribing(let done, let total):
+                    ProgressView().controlSize(.small)
                     if total > 0 {
-                        ProgressView(value: Double(done), total: Double(total)).frame(width: 120)
                         Text("转写中 ") + Text("\(Int((Double(done) / Double(total)) * 100))%")
                     } else {
-                        ProgressView().controlSize(.small)
                         Text("转写中…")
                     }
                 case .done:
                     Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
                     Text("完成") + Text("（\(String(format: "%.1f", take.duration))s）")
+                    Spacer()
+                    Button("重新转写") { runner.retry(sessionID: session.id, take: take, store: store) }
                 case .failed(let message):
                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red)
                     Text(message).foregroundStyle(.red)
@@ -102,38 +103,21 @@ struct SessionDetailView: View {
                     Button("重试") { runner.retry(sessionID: session.id, take: take, store: store) }
                 }
             }
-
-            // 转写进行中就把已识别的文字滚动显示出来（后端 partial），不用干等到全部结束。
-            if case .transcribing = take.status, !take.segments.isEmpty {
-                partialPreview(take.segments)
-            }
         }
         .font(.callout)
-    }
-
-    private func partialPreview(_ segments: [TranscriptSegment]) -> some View {
-        let text = segments.map(\.text).joined(separator: " ")
-        return ScrollViewReader { proxy in
-            ScrollView {
-                Text(text)
-                    .foregroundStyle(.secondary)
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .id("partialTail")
-            }
-            .frame(maxHeight: 120)
-            .onChange(of: segments.count) {
-                withAnimation { proxy.scrollTo("partialTail", anchor: .bottom) }
-            }
-        }
-        .padding(8)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
     }
 
     private func isPlayable(_ session: SessionRecord) -> Bool {
         !session.takes.isEmpty && session.takes.allSatisfy {
             if case .done = $0.status { true } else { false }
+        }
+    }
+
+    /// 只要没有 take 还在录制（音频文件未落盘完）、且已经有分段文本——哪怕只是转写中的
+    /// partial 结果——就直接展示完整播放器+分段列表，而不是单独一个滚动纯文本小框。
+    private func hasPreview(_ session: SessionRecord) -> Bool {
+        !session.globalSegments.isEmpty && !session.takes.contains {
+            if case .recording = $0.status { true } else { false }
         }
     }
 

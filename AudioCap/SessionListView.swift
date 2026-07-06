@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 
 /// 应用主界面：以会话为中心的单窗口。侧栏是所有持久化 session（按更新时间倒序），
 /// 选中查看详情；工具栏「＋」弹出录制/导入面板、齿轮进设置；右键删除。
@@ -13,11 +14,19 @@ struct SessionListView: View {
 
     @State private var isDropTargeted = false
 
+    private var selectedSessionProgress: Double? {
+        guard let selection else { return nil }
+        return store.session(selection)?.overallProgressFraction
+    }
+
     var body: some View {
         NavigationSplitView {
             List(store.sessions, selection: $selection) { session in
                 SessionRow(session: session)
                     .contextMenu {
+                        Button("在 Finder 中显示") {
+                            NSWorkspace.shared.activateFileViewerSelecting([store.directory(for: session.id)])
+                        }
                         Button("删除", role: .destructive) {
                             store.delete(sessionID: session.id)
                             if selection == session.id { selection = nil }
@@ -51,6 +60,19 @@ struct SessionListView: View {
             }
             .navigationTitle("听记")
             .toolbar {
+                // 当前选中会话的上传/转写进度——放工具栏而不是详情页正文里，
+                // 这样滚动详情内容时也一直看得到。
+                if let fraction = selectedSessionProgress {
+                    ToolbarItem(placement: .status) {
+                        HStack(spacing: 6) {
+                            ProgressView(value: fraction).frame(width: 100)
+                            Text("\(Int(fraction * 100))%")
+                                .font(.caption)
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
                 ToolbarItem(placement: .primaryAction) {
                     Button(action: onNew) { Label("新建", systemImage: "plus") }
                         .help("新建录制或导入文件")

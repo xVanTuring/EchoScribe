@@ -5,7 +5,7 @@ import SwiftUI
 /// （类似实时字幕那种越播越长、自动滚到底部的显示）。往回拖进度会相应变短。
 @Observable
 final class PlaybackSubtitleModel {
-    let segments: [TranscriptSegment]
+    var segments: [TranscriptSegment]
     var currentTime: TimeInterval = 0
 
     init(segments: [TranscriptSegment]) {

@@ -91,6 +91,9 @@ struct MediaTranscriptPlayerView: View {
                 player.replaceCurrentItem(with: item)
             }
         }
+        // 转写中打开的悬浮字幕不能停在初次出现时的那份 partial 上：segments 随后台转写持续增长，
+        // 这里同步进 subtitleModel，面板才能跟着看到新到的句子。
+        .onChange(of: segments) { subtitleModel.segments = segments }
         .onAppear { installTimeObserver() }
         .onDisappear {
             removeTimeObserver()

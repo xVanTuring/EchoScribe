@@ -74,6 +74,10 @@ The offline flow is **resilient to disconnects** end to end. The status timeline
 
 `RootView` (permission gate) → `MainView` → `ModeSelectionView` (choose realtime/offline, or open `SettingsView`) → `ProcessSelectionView` (pick a process / import a file, Start/Stop) → `TranscriptView` (realtime live preview, with optional `FloatingSubtitlePanel`/`FloatingSubtitleView` overlay) plus `SessionDetailView` (per-take status, cross-take player via `MediaTranscriptPlayerView`, subtitle export, and the realtime→offline re-transcribe button). Persisted sessions are browsable in `SessionListView`.
 
+## Localization
+
+The app ships full zh-Hans/en localization via `AudioCap/Localizable.xcstrings` (source language `zh-Hans`). Any new user-facing string (button labels, menu items, status text, alerts) must get an `"en"` translation added to that catalog — don't leave a newly added string catalog-less, and don't concatenate two languages in one string (e.g. `"EN 中文"`); add a real per-language entry instead. Existing entries only carry an `"en"` localization (zh-Hans falls back to the key itself, since it's the source language) — follow that pattern for new keys.
+
 ## Permissions & entitlements
 
 - Sandboxed app; entitlements grant `audio-input`, `network.client`, and user-selected file read-write.

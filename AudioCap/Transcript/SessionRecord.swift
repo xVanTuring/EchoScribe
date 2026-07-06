@@ -99,4 +99,14 @@ struct SessionRecord: Codable, Identifiable, Hashable {
         }
         return .done
     }
+
+    /// 会话整体上传/转写进度（0~1），供顶部工具栏的进度条使用；不在这两个阶段、
+    /// 或转写总量还未知（total == 0）时为 nil（不显示）。
+    var overallProgressFraction: Double? {
+        switch overallStatus {
+        case .uploading(let fraction): fraction
+        case .transcribing(let done, let total) where total > 0: Double(done) / Double(total)
+        default: nil
+        }
+    }
 }
