@@ -1081,12 +1081,32 @@
         }
       }
     },
+    "Record audio only — no transcription. You can transcribe it later from the session.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅录音，不转写。之后可在会话里再转写。"
+          }
+        }
+      }
+    },
     "Recording": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "录制中"
+          }
+        }
+      }
+    },
+    "Recording audio only — no transcription. You can transcribe it later from the session.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅录音，不转写。之后可在会话里再转写。"
           }
         }
       }
@@ -1427,6 +1447,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "开关视频画面上叠加的字幕（不影响下方的分段列表和悬浮字幕）"
+          }
+        }
+      }
+    },
+    "Transcribe in Real Time": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "实时转写"
           }
         }
       }

@@ -126,6 +126,10 @@ final class SessionRecordingController {
                     $0.status = .done
                 }
             }
+        } else if mode == .realtime {
+            // 实时「仅录音」：没有流式客户端、也不做离线转写，直接落定为完成（无字幕）。
+            // 音频已存盘，用户想要字幕可事后在会话里用"重新转写 / 离线高精度重转"补上。
+            store.updateTake(sessionID: sessionID, takeID: takeID) { $0.duration = duration; $0.status = .done }
         } else {
             // 离线模式：整段上传，采用服务端返回的句子级时间戳。
             runner.run(sessionID: sessionID, takeID: takeID, pcm: pcm, duration: duration, store: store)

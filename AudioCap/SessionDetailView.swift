@@ -39,12 +39,13 @@ struct SessionDetailView: View {
                 }
 
                 if isLiveRecording {
-                    // 边录边长：实时字幕列表随草稿时间轴增长；离线采集无流式字幕，给个占位。
-                    if live.mode == .realtime {
+                    if live.isTranscribing {
+                        // 边录边长：实时字幕列表随草稿时间轴增长。
                         LiveTranscriptList(segments: session.globalSegments)
                             .frame(maxHeight: .infinity)
                     } else {
-                        LiveOfflineRecordingPlaceholder()
+                        // 无实时字幕：离线采集（停止后转写）或实时「仅录音」（不转写）。
+                        LiveRecordingPlaceholder(willTranscribeAfterStop: live.mode == .offline)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 } else {

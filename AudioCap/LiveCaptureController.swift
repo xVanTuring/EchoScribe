@@ -4,8 +4,8 @@ import OSLog
 /// 现场采集（实时/离线两种 live-capture）的**主窗口级**编排器：由 `MainView` 以 `@State` 持有，
 /// 生命周期独立于任何弹窗——所以「开始」后弹窗可以关闭、录制继续，会话详情页在主窗口里边录边长。
 ///
-/// 把原先散在 `ProcessSelectionView`（setupRecording/createRecorder/teardownTap）+ `RecordingView`
-/// （start/stop 时序）里的采集生命周期上移到这里。弹窗退化为「选源/选项 → 开始」的启动器。
+/// 把原先散在 `ProcessSelectionView`（setupRecording/createRecorder/teardownTap）里的 tap/recorder
+/// 采集生命周期与 start/stop 时序上移到这里。弹窗退化为「选源/选项 → 开始」的启动器。
 ///
 /// 一个 attach 对应一个 session：`startTake()`/`recordAnotherTake()` 反复给同一 session 追加 take，
 /// 跨 take 时间轴连续；`detach()` 收尾并释放，之后可再 attach 开新 session。
@@ -28,8 +28,10 @@ final class LiveCaptureController {
     /// 当前采集用的模式（实时/离线），详情页据此决定显示实时字幕还是「停止后转写」占位。
     private(set) var mode: TranscriptionMode = .realtime
 
-    /// 实时模式的流式客户端（离线为 nil）。详情页读它的 isConnected/isReconnecting/language/RTT/error。
+    /// 实时模式的流式客户端（离线、或实时「仅录音」时为 nil）。详情页读它的 isConnected/isReconnecting/language/RTT/error。
     var streamingClient: QwenStreamingClient? { realtime }
+    /// 是否在实时转写（有流式客户端）。实时「仅录音」和离线采集都为 false。
+    var isTranscribing: Bool { realtime != nil }
 
     // MARK: 依赖
     private let config: ASRConfig
@@ -56,9 +58,12 @@ final class LiveCaptureController {
 
     // MARK: - Attach / 采集准备
 
-    /// 选好来源/选项后调用：建并激活 tap、（实时）建流式客户端、建 session 编排器、建首个 recorder。
+    /// 选好来源/选项后调用：建并激活 tap、（实时且要转写时）建流式客户端、建 session 编排器、建首个 recorder。
     /// 会先 `detach()` 掉上一个采集（若有）——保证同一时刻只有一个 live 采集。
-    func attach(process: AudioProcess, mode: TranscriptionMode, saveToFile: Bool) {
+    ///
+    /// `transcribe` 仅对实时模式有意义：`false` = 「仅录音」，不建流式客户端、不实时转写，停止后也不自动转写
+    /// （录音照常存盘，用户可事后在会话里手动转写）。离线模式忽略此参数（本来就是停止后再整段转写）。
+    func attach(process: AudioProcess, mode: TranscriptionMode, saveToFile: Bool, transcribe: Bool = true) {
         detach()
 
         self.mode = mode
@@ -68,9 +73,10 @@ final class LiveCaptureController {
         self.tap = newTap
         newTap.activate()
 
-        // 实时才需要低延迟流式客户端：本地引擎跑进程内 LocalStreamingBackend，远程走默认 HTTP 流式后端；
-        // 两者共用同一个 QwenStreamingClient（实时 UI / 草稿时间轴 / 悬浮字幕全复用）。离线不需要 sink。
-        if mode == .realtime {
+        // 实时且要转写才需要低延迟流式客户端：本地引擎跑进程内 LocalStreamingBackend，远程走默认 HTTP
+        // 流式后端；两者共用同一个 QwenStreamingClient（实时 UI / 草稿时间轴 / 悬浮字幕全复用）。
+        // 离线、或实时「仅录音」都不需要 sink。
+        if mode == .realtime, transcribe {
             realtime = config.engine == .local
                 ? QwenStreamingClient(backend: LocalStreamingBackend(config: config))
                 : QwenStreamingClient(config: config)

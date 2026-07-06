@@ -20,7 +20,7 @@ struct LiveRecordingBar: View {
 
             Spacer()
 
-            if live.mode == .realtime {
+            if live.isTranscribing {
                 Button {
                     live.showFloatingSubtitles()
                 } label: {
@@ -139,14 +139,21 @@ private struct LiveSegmentRow: View {
     }
 }
 
-/// 离线采集录制中的占位：离线不流式转写，停止后才整段上传。这里给个「录制中」提示。
+/// 无实时字幕时的录制占位：离线采集（停止后整段转写）或实时「仅录音」（不转写）。
+/// `willTranscribeAfterStop` 区分这两种，给出不同说明。
 @MainActor
-struct LiveOfflineRecordingPlaceholder: View {
+struct LiveRecordingPlaceholder: View {
+    let willTranscribeAfterStop: Bool
+
     var body: some View {
         ContentUnavailableView {
             Label("Recording…", systemImage: "waveform.badge.mic")
         } description: {
-            Text("Audio is being captured. It will be transcribed after you stop.")
+            if willTranscribeAfterStop {
+                Text("Audio is being captured. It will be transcribed after you stop.")
+            } else {
+                Text("Recording audio only — no transcription. You can transcribe it later from the session.")
+            }
         }
     }
 }

@@ -25,8 +25,15 @@ struct ProcessSelectionView: View {
     @State private var processController = AudioProcessController()
     @State private var selectedProcess: AudioProcess?
     @State private var saveToFile = false
+    /// 实时模式下是否实时转写。关掉 = 「仅录音」：只存音频、不转写（可事后在会话里手动转写）。
+    @State private var transcribe = true
     @State private var offlineSource: OfflineSource = .liveCapture
     @State private var startError: String?
+
+    /// 实时转写「开始」/ 实时仅录音、离线采集「开始录制」。
+    private var startTitle: LocalizedStringKey {
+        (mode == .realtime && transcribe) ? "Start Live Transcription" : "Start Recording"
+    }
 
     var body: some View {
         Form {
@@ -50,8 +57,7 @@ struct ProcessSelectionView: View {
 
                 Section {
                     Button(action: start) {
-                        Label(mode == .realtime ? "Start Live Transcription" : "Start Recording",
-                              systemImage: "record.circle.fill")
+                        Label(startTitle, systemImage: "record.circle.fill")
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
@@ -69,7 +75,7 @@ struct ProcessSelectionView: View {
     /// attach 采集源 + 开始首个 take。失败时回滚（detach）并就地提示，不关面板。
     private func start() {
         guard let process = selectedProcess else { return }
-        live.attach(process: process, mode: mode, saveToFile: saveToFile)
+        live.attach(process: process, mode: mode, saveToFile: saveToFile, transcribe: transcribe)
         do {
             try live.startTake()
             onStarted(live.sessionID)
@@ -129,9 +135,18 @@ struct ProcessSelectionView: View {
 
     private var optionsSection: some View {
         Section {
+            if mode == .realtime {
+                Toggle("Transcribe in Real Time", isOn: $transcribe)
+            }
             Toggle("Also Save Audio File", isOn: $saveToFile)
         } header: {
             Text("Options").font(.headline)
+        } footer: {
+            if mode == .realtime, !transcribe {
+                Text("Record audio only — no transcription. You can transcribe it later from the session.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
     }
 }
