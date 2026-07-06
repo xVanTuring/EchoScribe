@@ -71,6 +71,16 @@
         }
       }
     },
+    "Allow Audio Capture": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "允许音频采集"
+          }
+        }
+      }
+    },
     "Also Save Audio File": {
       "localizations": {
         "zh-Hans": {
@@ -97,6 +107,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "应用"
+          }
+        }
+      }
+    },
+    "Audio Capture": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音频采集"
+          }
+        }
+      }
+    },
+    "Audio Capture Is Turned Off": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音频采集权限已关闭"
           }
         }
       }
@@ -311,6 +341,16 @@
         }
       }
     },
+    "Denied": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已拒绝"
+          }
+        }
+      }
+    },
     "Dismiss": {
       "localizations": {
         "zh-Hans": {
@@ -341,12 +381,52 @@
         }
       }
     },
+    "EchoScribe can't record until you enable it. Open System Settings, turn on EchoScribe under Audio Capture, then come back — access is detected automatically.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在开启前，听记无法录音。请打开「系统设置」，在「音频采集」中开启听记，然后返回——授权会被自动检测。"
+          }
+        }
+      }
+    },
+    "EchoScribe needs Audio Capture permission to record audio from other apps. You can manage it anytime in System Settings › Privacy & Security.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "听记需要「音频采集」权限才能录制其他应用的音频。你可以随时在「系统设置 › 隐私与安全性」中管理它。"
+          }
+        }
+      }
+    },
+    "EchoScribe records audio from other apps and your system output, then transcribes it into text. macOS needs your permission before it can listen.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "听记会录制其他应用及系统输出的音频，并转写为文字。macOS 需要你先授予权限才能开始监听。"
+          }
+        }
+      }
+    },
     "Engine": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "引擎"
+          }
+        }
+      }
+    },
+    "Engine & Service": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "引擎与服务"
           }
         }
       }
@@ -541,6 +621,16 @@
         }
       }
     },
+    "Granted": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已授权"
+          }
+        }
+      }
+    },
     "Handling": {
       "localizations": {
         "zh-Hans": {
@@ -701,6 +791,16 @@
         }
       }
     },
+    "Live": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "实时"
+          }
+        }
+      }
+    },
     "Live Transcript": {
       "localizations": {
         "zh-Hans": {
@@ -731,12 +831,32 @@
         }
       }
     },
+    "Live streams to /v1/stream/* (draft captions estimated from recording time, no timestamps); Offline posts to /v1/audio/transcriptions (sentence-level timestamps). Use the same address for both if it's one combined service.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「实时」推流到 /v1/stream/*（字幕按录制时间估算，无时间戳）；「离线」提交到 /v1/audio/transcriptions（返回句级时间戳）。若为同一个合并服务，两者填相同地址即可。"
+          }
+        }
+      }
+    },
     "Live: ": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "实时："
+          }
+        }
+      }
+    },
+    "Local Model": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本地模型"
           }
         }
       }
@@ -851,6 +971,16 @@
         }
       }
     },
+    "Not requested": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚未请求"
+          }
+        }
+      }
+    },
     "Not selected": {
       "localizations": {
         "zh-Hans": {
@@ -867,6 +997,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "同时进行的离线转写任务数（拖入多个文件时按此并发）。后端 GPU 是串行的，这里主要控制同时上传/解码的文件数。默认 1。"
+          }
+        }
+      }
+    },
+    "Offline": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "离线"
           }
         }
       }
@@ -937,6 +1077,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "选项"
+          }
+        }
+      }
+    },
+    "Permissions": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "权限"
           }
         }
       }
@@ -1151,6 +1301,16 @@
         }
       }
     },
+    "Remote talks to a Qwen3-ASR HTTP service; Local runs Qwen3-ASR in-process (MLX/Metal), no server needed.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「远程」连接 Qwen3-ASR HTTP 服务；「本地」在进程内运行 Qwen3-ASR（MLX/Metal），无需服务器。"
+          }
+        }
+      }
+    },
     "Rename": {
       "localizations": {
         "zh-Hans": {
@@ -1167,6 +1327,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "重命名会话"
+          }
+        }
+      }
+    },
+    "Request Access": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请求授权"
           }
         }
       }
@@ -1257,6 +1427,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "服务端："
+          }
+        }
+      }
+    },
+    "Service Addresses": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "服务地址"
           }
         }
       }
@@ -1451,6 +1631,16 @@
         }
       }
     },
+    "Transcribe audio from any app": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "转录任意应用的音频"
+          }
+        }
+      }
+    },
     "Transcribe in Real Time": {
       "localizations": {
         "zh-Hans": {
@@ -1507,6 +1697,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "转写中…"
+          }
+        }
+      }
+    },
+    "Transcription": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "转写"
           }
         }
       }
@@ -1627,6 +1827,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "查看"
+          }
+        }
+      }
+    },
+    "Waiting for access…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在等待授权…"
           }
         }
       }
