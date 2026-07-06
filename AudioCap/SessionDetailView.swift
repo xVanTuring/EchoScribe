@@ -9,39 +9,70 @@ import UniformTypeIdentifiers
 struct SessionDetailView: View {
     let store: SessionStore
     let runner: TakeTranscriptionRunner
+    let live: LiveCaptureController
     let sessionID: UUID
 
     @State private var exportError: String?
+    @State private var recordError: String?
+
+    /// 这个会话是不是正被 live 采集编排器录着（当前 take 正在录音）。
+    private var isLiveRecording: Bool { live.isRecording && live.sessionID == sessionID }
+    /// 录完一段但 tap 还挂着（可「再录一段」，切走会话时才 detach 释放）。
+    private var isAttachedIdle: Bool { live.isAttached && !live.isRecording && live.sessionID == sessionID }
 
     var body: some View {
         if let session = store.session(sessionID) {
             VStack(alignment: .leading, spacing: 12) {
-                header(session)
+                if isLiveRecording {
+                    liveHeader(session)
+                } else {
+                    header(session)
+                }
 
-                // 单 take（导入文件/普通录制的常见情况）时状态已经并进 header 第二行了，
-                // 这里不用再重复一遍；多 take 的会话才逐条列出来。
-                if session.takes.count > 1 {
-                    ForEach(session.takes) { take in
-                        takeRow(session: session, take: take)
+                // 录完一段、tap 还挂着：给「再录一段 / 结束」。（结束 = 释放采集资源）
+                if isAttachedIdle {
+                    attachedControls()
+                }
+                if let recordError {
+                    Label(recordError, systemImage: "exclamationmark.triangle")
+                        .font(.caption).foregroundStyle(.red)
+                }
+
+                if isLiveRecording {
+                    // 边录边长：实时字幕列表随草稿时间轴增长；离线采集无流式字幕，给个占位。
+                    if live.mode == .realtime {
+                        LiveTranscriptList(segments: session.globalSegments)
+                            .frame(maxHeight: .infinity)
+                    } else {
+                        LiveOfflineRecordingPlaceholder()
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
-                }
+                } else {
+                    // 单 take（导入文件/普通录制的常见情况）时状态已经并进 header 第二行了，
+                    // 这里不用再重复一遍；多 take 的会话才逐条列出来。
+                    if session.takes.count > 1 {
+                        ForEach(session.takes) { take in
+                            takeRow(session: session, take: take)
+                        }
+                    }
 
-                if hasPreview(session) {
-                    // 不加 .id(session.id)：MediaTranscriptPlayerView 自己用 .task(id: urls)
-                    // 在 urls 变化时换播放内容（同一个 player 换 currentItem），全部重建反而
-                    // 会让视频区每次切换会话都黑一下再出现。
-                    MediaTranscriptPlayerView(
-                        title: session.title,
-                        urls: session.takes.map { store.audioURL(sessionID: session.id, take: $0) },
-                        segments: session.globalSegments
-                    )
-                    // 填满 header 下方的剩余高度：字幕列表因此拿到有界视口、保持懒加载，
-                    // 且成为详情页里唯一的滚动区（外层已不套 ScrollView）。
-                    .frame(maxHeight: .infinity)
-                }
+                    if hasPreview(session) {
+                        // 不加 .id(session.id)：MediaTranscriptPlayerView 自己用 .task(id: urls)
+                        // 在 urls 变化时换播放内容（同一个 player 换 currentItem），全部重建反而
+                        // 会让视频区每次切换会话都黑一下再出现。
+                        MediaTranscriptPlayerView(
+                            title: session.title,
+                            urls: session.takes.map { store.audioURL(sessionID: session.id, take: $0) },
+                            segments: session.globalSegments
+                        )
+                        // 填满 header 下方的剩余高度：字幕列表因此拿到有界视口、保持懒加载，
+                        // 且成为详情页里唯一的滚动区（外层已不套 ScrollView）。
+                        .frame(maxHeight: .infinity)
+                    }
 
-                if let exportError {
-                    Text(exportError).font(.caption).foregroundStyle(.red)
+                    if let exportError {
+                        Text(exportError).font(.caption).foregroundStyle(.red)
+                    }
                 }
             }
             // 填满 detail 这块有界高度，让上面的 player 有剩余空间可扩展；内容不够也顶端对齐。
@@ -52,6 +83,37 @@ struct SessionDetailView: View {
         } else {
             Text("Session not found").foregroundStyle(.secondary)
         }
+    }
+
+    /// 录制中的头部：会话名 + 录制控制条（计时 / 连接状态 / 悬浮字幕 / 停止）。
+    /// 不显示导出/重转等录完才有意义的操作。
+    private func liveHeader(_ session: SessionRecord) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: "waveform.badge.mic")
+                Text(session.title).font(.headline)
+            }
+            LiveRecordingBar(live: live)
+        }
+    }
+
+    /// 录完一段、tap 仍挂着时的控制：在同一会话上再录一段（时间轴连续），或结束释放采集资源。
+    private func attachedControls() -> some View {
+        HStack(spacing: 10) {
+            Button {
+                do {
+                    recordError = nil
+                    try live.recordAnotherTake()
+                } catch {
+                    recordError = error.localizedDescription
+                }
+            } label: {
+                Label("Record Another Take", systemImage: "record.circle")
+            }
+            Button("Finish") { live.detach() }
+            Spacer()
+        }
+        .font(.callout)
     }
 
     private func header(_ session: SessionRecord) -> some View {

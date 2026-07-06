@@ -8,6 +8,7 @@ import AppKit
 struct SessionListView: View {
     let store: SessionStore
     let runner: TakeTranscriptionRunner
+    let live: LiveCaptureController
     @Binding var selection: UUID?
     let onNew: () -> Void
     let onOpenSettings: () -> Void
@@ -116,7 +117,7 @@ struct SessionListView: View {
                 // 不套外层 ScrollView：详情页自己填满这块有界高度，字幕列表成为唯一的滚动区
                 // （一个窗口一个滚动条）。MediaTranscriptPlayerView 的 LazyVStack 也因此拿到有界
                 // 视口、保持懒加载——详见 MediaTranscriptPlayerView 里 segmentList 的注释。
-                SessionDetailView(store: store, runner: runner, sessionID: selection)
+                SessionDetailView(store: store, runner: runner, live: live, sessionID: selection)
                     .padding()
             } else {
                 ContentUnavailableView {

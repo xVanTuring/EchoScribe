@@ -50,7 +50,16 @@ final class SessionRecordingController {
         sessionID = sid
         let fileName = "take-\(UUID().uuidString).m4a"
         currentTakeFileName = fileName
-        currentTakeID = store.addTake(sessionID: sid, audioFileName: fileName)?.id
+        let takeID = store.addTake(sessionID: sid, audioFileName: fileName)?.id
+        currentTakeID = takeID
+
+        // 实时模式：把流式客户端每块算出的草稿字幕/时长实时写进这一 take（仅内存，驱动详情页
+        // 边录边长）。多 take 时每段都重新指向当前 take。闭包在主线程回调（见 emitDraft→onMain）。
+        if let realtimeClient, let takeID {
+            realtimeClient.onDraftUpdate = { [store] segments, duration in
+                store.setLiveDraft(sessionID: sid, takeID: takeID, segments: segments, duration: duration)
+            }
+        }
     }
 
     /// 当前 take 的持久化音频文件 URL（原始质量 AAC）。beginTake 之后有效，

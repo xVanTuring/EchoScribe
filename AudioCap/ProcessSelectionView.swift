@@ -5,32 +5,28 @@ private enum OfflineSource: Hashable {
     case importFile
 }
 
+/// 「＋ 新建」里的**采集启动器**：选来源（运行中的 App）+ 选项，按「开始」把采集交给
+/// 主窗口级的 `LiveCaptureController`（attach + 首个 take），随即回传新会话 id 让上层选中并
+/// 收起这个面板——录制在主窗口里继续，字幕/时间轴在会话详情页边录边长。
+///
+/// 这里**不再**持有 tap/recorder/流式客户端，也不再内嵌实时预览：采集生命周期已上移到
+/// LiveCaptureController，面板只负责「选好参数 → 点开始」。离线的「导入文件」分支仍然直接走
+/// runner（不经过 live 采集）。
 @MainActor
 struct ProcessSelectionView: View {
     let mode: TranscriptionMode
     let config: ASRConfig
     let store: SessionStore
     let runner: TakeTranscriptionRunner
-    /// 这次采集/导入产生会话、且本次采集结束时回调：把会话 id 交回上层选中并关闭面板。
-    let onComplete: (UUID) -> Void
+    let live: LiveCaptureController
+    /// 采集已开始（回传新会话 id）或文件导入完成时调用：上层据此选中会话并收起启动面板。
+    let onStarted: (UUID?) -> Void
 
     @State private var processController = AudioProcessController()
-    @State private var tap: ProcessTap?
-    @State private var recorder: ProcessTapRecorder?
-
-    // 实时模式的低延迟预览客户端（tap 建立时创建一次，跨 recorder 重建复用，保证结果不被清空）
-    @State private var realtime: QwenStreamingClient?
-
-    // 跟 tap/recorder 同生命周期：选中新进程/离开页面时重开一个（=新 session）；
-    // 同一进程反复 Start/Stop 都在给它追加新的 take。
-    @State private var sessionController: SessionRecordingController?
-
     @State private var selectedProcess: AudioProcess?
     @State private var saveToFile = false
-    @State private var subtitlePanel: FloatingSubtitlePanel?
-
-    // 离线模式下二选一：采集运行中的 App，或直接导入现成的音视频文件
     @State private var offlineSource: OfflineSource = .liveCapture
+    @State private var startError: String?
 
     var body: some View {
         Form {
@@ -44,47 +40,42 @@ struct ProcessSelectionView: View {
                 sourceSection
                 optionsSection
 
-                if let tap {
-                    if let errorMessage = tap.errorMessage {
-                        Text(errorMessage)
-                            .font(.headline)
+                if let startError {
+                    Section {
+                        Label(startError, systemImage: "exclamationmark.triangle")
                             .foregroundStyle(.red)
-                    } else if let recorder {
-                        RecordingView(
-                            recorder: recorder,
-                            onStart: {
-                                sessionController?.beginTake()
-                                // 让录制器把这一 take 的原始质量音频直接写到 session 目录（回放用）
-                                recorder.sessionAudioURL = sessionController?.currentTakeAudioURL
-                            },
-                            onStartFailed: { sessionController?.discardCurrentTake() },
-                            onStop: {
-                                sessionController?.finishCurrentTake()
-                                // 录完立刻带用户去看这个会话（离线转写进度 / 实时草稿），面板收起。
-                                if let sid = sessionController?.sessionID { onComplete(sid) }
-                            }
-                        )
-                        .onChange(of: recorder.isRecording) { wasRecording, isRecording in
-                            // 每个 recorder 只录一个文件，停止后重建以便下次重新开始
-                            if wasRecording, !isRecording {
-                                createRecorder()
-                            }
-                        }
-
-                        transcriptSection
+                            .font(.callout)
                     }
+                }
+
+                Section {
+                    Button(action: start) {
+                        Label(mode == .realtime ? "Start Live Transcription" : "Start Recording",
+                              systemImage: "record.circle.fill")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .disabled(selectedProcess == nil)
                 }
             }
         }
         .formStyle(.grouped)
         .task { processController.activate() }
-        .onDisappear {
-            // 面板关闭 / 切换模式：收尾。若还在录制（用户没按停止就关了），先把这条 take 落定。
-            if recorder?.isRecording == true {
-                recorder?.stop()
-                sessionController?.finishCurrentTake()
-            }
-            teardownTap()
+    }
+
+    // MARK: - Start
+
+    /// attach 采集源 + 开始首个 take。失败时回滚（detach）并就地提示，不关面板。
+    private func start() {
+        guard let process = selectedProcess else { return }
+        live.attach(process: process, mode: mode, saveToFile: saveToFile)
+        do {
+            try live.startTake()
+            onStarted(live.sessionID)
+        } catch {
+            live.detach()
+            startError = error.localizedDescription
         }
     }
 
@@ -97,13 +88,12 @@ struct ProcessSelectionView: View {
                 Text("Import Audio/Video File").tag(OfflineSource.importFile)
             }
             .pickerStyle(.segmented)
-            .disabled(recorder?.isRecording == true)
         }
     }
 
     private var importFileSection: some View {
         Section {
-            OfflineFileImportView(store: store, runner: runner, onComplete: onComplete)
+            OfflineFileImportView(store: store, runner: runner, onComplete: { onStarted($0) })
         } header: {
             Text("Import File to Transcribe").font(.headline)
         }
@@ -132,15 +122,6 @@ struct ProcessSelectionView: View {
                     }
                 }
             }
-            .disabled(recorder?.isRecording == true)
-            .onChange(of: selectedProcess) { oldValue, newValue in
-                guard newValue != oldValue else { return }
-                if let newValue {
-                    setupRecording(for: newValue)
-                } else if oldValue == tap?.process {
-                    teardownTap()
-                }
-            }
         } header: {
             Text("Source").font(.headline)
         }
@@ -149,78 +130,9 @@ struct ProcessSelectionView: View {
     private var optionsSection: some View {
         Section {
             Toggle("Also Save Audio File", isOn: $saveToFile)
-                .disabled(recorder?.isRecording == true)
         } header: {
             Text("Options").font(.headline)
         }
-    }
-
-    @ViewBuilder
-    private var transcriptSection: some View {
-        // 实时模式：录制时显示低延迟预览与悬浮字幕。停止后会跳到会话详情看完整结果，
-        // 所以这里不再内嵌 SessionDetailView（详情统一在主窗口右侧）。
-        if mode == .realtime, let realtime {
-            TranscriptView(client: realtime)
-
-            if recorder?.isRecording == true {
-                Button {
-                    if subtitlePanel == nil {
-                        subtitlePanel = FloatingSubtitlePanel(client: realtime)
-                    }
-                    subtitlePanel?.show()
-                } label: {
-                    Label("Floating Subtitles", systemImage: "text.bubble")
-                }
-            }
-        }
-    }
-
-    // MARK: - Lifecycle
-
-    private func setupRecording(for process: AudioProcess) {
-        let newTap = ProcessTap(process: process)
-        self.tap = newTap
-        newTap.activate()
-
-        // 实时模式才需要低延迟预览客户端；离线模式不再需要任何 AudioSink，
-        // 音频全靠 onSessionAudio 走 session 落盘 + 事后分片转写。
-        // 本地引擎注入 LocalStreamingBackend（进程内跑），远程用默认的 HTTP 流式后端；两者共用同一个
-        // QwenStreamingClient，实时 UI / 草稿时间轴 / 悬浮字幕全复用。
-        if mode == .realtime {
-            realtime = config.engine == .local
-                ? QwenStreamingClient(backend: LocalStreamingBackend(config: config))
-                : QwenStreamingClient(config: config)
-        } else {
-            realtime = nil
-        }
-
-        sessionController = SessionRecordingController(mode: mode, processName: process.name, store: store, runner: runner, realtimeClient: realtime)
-
-        createRecorder()
-    }
-
-    private func createRecorder() {
-        guard let tap else { return }
-
-        let audioFileURL: URL? = saveToFile ? {
-            let filename = "\(tap.process.name)-\(Int(Date.now.timeIntervalSinceReferenceDate))"
-            return URL.applicationSupport.appendingPathComponent(filename, conformingTo: .wav)
-        }() : nil
-
-        let newRecorder = ProcessTapRecorder(fileURL: audioFileURL, saveToFile: saveToFile, tap: tap)
-        newRecorder.sink = realtime
-        newRecorder.onSessionAudio = { [weak sessionController] data in
-            sessionController?.appendAudio(data)
-        }
-        self.recorder = newRecorder
-    }
-
-    private func teardownTap() {
-        subtitlePanel?.close()
-        subtitlePanel = nil
-        tap = nil
-        recorder = nil
-        sessionController = nil
     }
 }
 

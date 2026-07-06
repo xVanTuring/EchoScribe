@@ -148,6 +148,24 @@ final class SessionStore {
         mirror(sessionID)
     }
 
+    /// 实时录制途中把当前草稿字幕/时长写进**内存记录**驱动详情页实时刷新——刻意**不落 SQLite、
+    /// 不 bump updatedAt、不写 JSON 镜像**：录制中的 take 崩溃即弃（音频 PCM 也只在内存里，loadAll
+    /// 会把中断的 .recording 标失败），无需持久化；停止时才由 finalize 走 updateTake 落盘为权威结果。
+    /// 每 tick 都是新算出的 segments（全新 UUID），这里按下标复用旧 id，避免 SwiftUI 认不出是同一条、
+    /// 每 tick 整列表重绘（与 SessionRecord.globalSegments 保留 seg.id 的动机一致）。
+    func setLiveDraft(sessionID: UUID, takeID: UUID, segments: [TranscriptSegment], duration: TimeInterval) {
+        guard let sIdx = sessions.firstIndex(where: { $0.id == sessionID }),
+              let tIdx = sessions[sIdx].takes.firstIndex(where: { $0.id == takeID }) else { return }
+        let old = sessions[sIdx].takes[tIdx].segments
+        let stabilized = segments.enumerated().map { i, seg in
+            i < old.count
+                ? TranscriptSegment(id: old[i].id, start: seg.start, end: seg.end, text: seg.text)
+                : seg
+        }
+        sessions[sIdx].takes[tIdx].segments = stabilized
+        sessions[sIdx].takes[tIdx].duration = duration
+    }
+
     func session(_ id: UUID) -> SessionRecord? {
         sessions.first { $0.id == id }
     }

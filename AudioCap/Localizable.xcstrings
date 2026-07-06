@@ -121,6 +121,16 @@
         }
       }
     },
+    "Audio is being captured. It will be transcribed after you stop.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在采集音频，停止后开始转写。"
+          }
+        }
+      }
+    },
     "Auto-resume": {
       "localizations": {
         "zh-Hans": {
@@ -167,6 +177,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "边播边出字幕，低延迟流式（qwen-asr-demo-streaming）"
+          }
+        }
+      }
+    },
+    "Captions will appear here as you speak.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开始说话后，字幕会显示在这里。"
           }
         }
       }
@@ -257,6 +277,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "离线并发数"
+          }
+        }
+      }
+    },
+    "Connecting…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接中…"
           }
         }
       }
@@ -477,6 +507,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "未能开始录音"
+          }
+        }
+      }
+    },
+    "Finish": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "结束"
           }
         }
       }
@@ -1011,6 +1051,36 @@
         }
       }
     },
+    "Realtime connection unstable — audio is still being saved; run offline high-accuracy re-transcription after stopping.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "实时连接不稳定——音频仍在保存；停止后可运行离线高精度重转以获得完整结果。"
+          }
+        }
+      }
+    },
+    "Reconnecting…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在重连…"
+          }
+        }
+      }
+    },
+    "Record Another Take": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再录一段"
+          }
+        }
+      }
+    },
     "Recording": {
       "localizations": {
         "zh-Hans": {
@@ -1227,6 +1297,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "开始"
+          }
+        }
+      }
+    },
+    "Start Live Transcription": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开始实时转录"
+          }
+        }
+      }
+    },
+    "Start Recording": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开始录制"
           }
         }
       }
@@ -1497,6 +1587,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "视频已弹出播放"
+          }
+        }
+      }
+    },
+    "View": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看"
           }
         }
       }

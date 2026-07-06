@@ -6,8 +6,11 @@ import SwiftUI
 @MainActor
 struct MainView: View {
     @State private var config: ASRConfig
-    @State private var store = SessionStore()
+    @State private var store: SessionStore
     @State private var runner: TakeTranscriptionRunner
+    /// 主窗口级的现场采集编排器：录制的整个生命周期挂在它身上、独立于「＋新建」弹窗——
+    /// 所以「开始」后弹窗收起，录制照常继续，会话详情页在主窗口里边录边长。
+    @State private var live: LiveCaptureController
 
     @State private var selectedSessionID: UUID?
     @State private var showCapture = false
@@ -17,18 +20,30 @@ struct MainView: View {
 
     init() {
         let config = ASRConfig()
+        let store = SessionStore()
+        let runner = TakeTranscriptionRunner(config: config)
         _config = State(initialValue: config)
-        _runner = State(initialValue: TakeTranscriptionRunner(config: config))
+        _store = State(initialValue: store)
+        _runner = State(initialValue: runner)
+        _live = State(initialValue: LiveCaptureController(config: config, store: store, runner: runner))
     }
 
     var body: some View {
         SessionListView(
             store: store,
             runner: runner,
+            live: live,
             selection: $selectedSessionID,
             onNew: { showCapture = true },
             onOpenSettings: { showSettings = true }
         )
+        // 停止后 tap 仍 attach（留着「再录一段」）；一旦切走这个已停录的会话，就释放采集资源。
+        // 还在录制的会话切走不释放——录制继续，靠顶部浮条点回来。
+        .onChange(of: selectedSessionID) { _, newID in
+            if live.isAttached, !live.isRecording, newID != live.sessionID {
+                live.detach()
+            }
+        }
         .task {
             store.loadAll()
             // loadAll 之后立即续查上次中断、但服务端任务还在跑的离线转写（断线重连）。
@@ -52,20 +67,26 @@ struct MainView: View {
             runner.updateConcurrency(n)   // 设置里改了并发数，提高时立刻放行排队中的任务
         }
         .overlay(alignment: .top) {
-            if showResumeBanner {
-                InterruptedTasksBanner(
-                    count: interruptedCount,
-                    onResumeAll: {
-                        runner.retryAllInterrupted(store: store)
-                        showResumeBanner = false
-                    },
-                    onDismiss: { showResumeBanner = false }
-                )
-                .padding(.top, 8)
+            VStack(spacing: 8) {
+                // 录制中但当前没在看这个会话：给一个「回到正在录制的会话」的浮条（可随时点回去停止）。
+                if live.isRecording, selectedSessionID != live.sessionID {
+                    RecordingPill(elapsed: live.elapsed) { selectedSessionID = live.sessionID }
+                }
+                if showResumeBanner {
+                    InterruptedTasksBanner(
+                        count: interruptedCount,
+                        onResumeAll: {
+                            runner.retryAllInterrupted(store: store)
+                            showResumeBanner = false
+                        },
+                        onDismiss: { showResumeBanner = false }
+                    )
+                }
             }
+            .padding(.top, 8)
         }
         .sheet(isPresented: $showCapture) {
-            CaptureSheet(config: config, store: store, runner: runner) { newSessionID in
+            CaptureSheet(config: config, store: store, runner: runner, live: live) { newSessionID in
                 if let newSessionID { selectedSessionID = newSessionID }
                 showCapture = false
             }
@@ -73,6 +94,34 @@ struct MainView: View {
         .sheet(isPresented: $showSettings) {
             SettingsView(config: config)
         }
+    }
+}
+
+/// 「正在录制」浮条：录制进行中但用户切去看别的会话时显示在顶部，点一下跳回正在录制的会话
+/// （那里有完整的录制条与实时字幕，可停止）。
+private struct RecordingPill: View {
+    let elapsed: TimeInterval
+    let onTap: () -> Void
+
+    var body: some View {
+        Button(action: onTap) {
+            HStack(spacing: 8) {
+                Image(systemName: "record.circle.fill")
+                    .foregroundStyle(.red)
+                    .symbolEffect(.pulse, options: .repeating)
+                Text("Recording…").font(.callout.weight(.medium))
+                Text(LiveTime.hms(elapsed))
+                    .font(.callout.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                Text("View").font(.callout).foregroundStyle(.tint)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .background(.regularMaterial, in: Capsule())
+            .overlay(Capsule().strokeBorder(.red.opacity(0.25)))
+            .shadow(radius: 5)
+        }
+        .buttonStyle(.plain)
     }
 }
 

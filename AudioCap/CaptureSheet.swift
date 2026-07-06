@@ -8,6 +8,8 @@ struct CaptureSheet: View {
     let config: ASRConfig
     let store: SessionStore
     let runner: TakeTranscriptionRunner
+    /// 主窗口级采集编排器：启动器点「开始」后由它接管采集，弹窗随即收起、录制继续。
+    let live: LiveCaptureController
     /// 结束回调：传新会话 id（主窗口据此选中）或 nil（仅关闭）。
     let onFinish: (UUID?) -> Void
 
@@ -25,7 +27,8 @@ struct CaptureSheet: View {
                     config: config,
                     store: store,
                     runner: runner,
-                    onComplete: { onFinish($0) }
+                    live: live,
+                    onStarted: { onFinish($0) }
                 )
             } else {
                 ModeSelectionView(
