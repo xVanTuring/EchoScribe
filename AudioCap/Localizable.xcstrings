@@ -1,6 +1,26 @@
 {
   "sourceLanguage" : "zh-Hans",
   "strings" : {
+    "字幕" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Captions" } }
+      }
+    },
+    "显示字幕" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Show Captions" } }
+      }
+    },
+    "隐藏字幕" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Hide Captions" } }
+      }
+    },
+    "开关视频画面上叠加的字幕（不影响下方的分段列表和悬浮字幕）" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Toggle captions burned onto the video (doesn't affect the segment list or floating subtitles below)." } }
+      }
+    },
     "点击播放" : {
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Tap to Play" } }

@@ -4,12 +4,18 @@ import AVFoundation
 import CoreMedia
 import AppKit
 
-/// 播放一个 session 的音频（单个 take 直接播放；多个 take 用 AVMutableComposition
+/// 视频画面上叠加字幕（burned-in caption）是否显示。内嵌播放器和弹出窗口共享同一个实例，
+/// 所以在任一处切换、两处都同步；@Observable 让两棵 SwiftUI 树（含 NSHostingView 里那棵）都跟着刷新。
+@Observable
+final class VideoCaptionOptions {
+    var isVisible: Bool = true
+}
+
+/// 播放一个 session 的音频/视频（单个 take 直接播放；多个 take 用 AVMutableComposition
 /// 无缝拼接成一条连续时间轴），并把 segments（已经是全局时间轴）跟播放进度同步显示；
 /// VideoPlayer 自带的控制条即可控制播放进度（拖动/播放/暂停）。
-/// 下方分段列表点击可直接跳转播放位置；视频区高度可以拖拽调整（自己实现的拖拽手柄，不用
-/// VSplitView——这个视图外层总是嵌在一个无界高度的 ScrollView 里，NSSplitView 在那种上下文里
-/// 分隔条只显示光标、实际拖不动，手写 DragGesture 直接改 @State 里的高度就没这问题）；
+/// 下方分段列表点击可直接跳转播放位置；视频区/字幕列表高度跟随窗口自适应。
+/// 视频画面上的字幕可用「字幕」按钮开关（内嵌与弹出窗口共享同一开关）。
 /// 视频还能弹出到独立窗口播放（同一个 AVPlayer，不是另开一路），窗口原生可拖拽缩放/最大化。
 @MainActor
 struct MediaTranscriptPlayerView: View {
@@ -31,6 +37,14 @@ struct MediaTranscriptPlayerView: View {
     // 切换会话时若每次都自动加载，视频区就会黑一下（闪烁）。懒加载后，切换会话只是回到封面、
     // 完全不碰 player，从根上消除切换闪烁。
     @State private var isActivated = false
+
+    // 视频画面上的字幕是否显示（内嵌播放器与弹出窗口共享同一开关）。
+    @State private var captionOptions = VideoCaptionOptions()
+
+    // 未播放时封面显示的视频首帧（从文件导出）。纯音频没有画面则为 nil，回退到只有播放按钮的封面。
+    @State private var thumbnail: NSImage?
+    // 视频宽高比（宽/高），用来让画框贴合视频、避免大片留白；纯音频/未知为 nil（用紧凑高度）。
+    @State private var videoAspect: CGFloat?
 
     // 悬浮字幕（外部窗口，随播放进度累加显示，类似实时字幕）
     @State private var subtitleModel: PlaybackSubtitleModel
@@ -54,9 +68,19 @@ struct MediaTranscriptPlayerView: View {
             // GeometryReader 拿到这块的有界总高，视频区按比例分（带上下限），字幕列表填满剩余。
             // 想要更大画面 → 拉大整个窗口，或用下方「在窗口中打开」弹出独立可缩放窗口。
             GeometryReader { geo in
-                VStack(spacing: 0) {
-                    videoArea
-                        .frame(height: videoAreaHeight(for: geo.size.height))
+                VStack(spacing: 12) {
+                    // 视频控件的尺寸 = 视频画面按比例缩放后的矩形本身，视频**完全填满控件、零黑边**；
+                    // 控件居中，左右/上下多出来的是详情页的**空白背景**（不是控件内部的黑边）。
+                    // 纯音频没画面 → 紧凑一条。
+                    if let aspect = videoAspect {
+                        videoArea
+                            .aspectRatio(aspect, contentMode: .fit)
+                            .frame(maxWidth: .infinity, maxHeight: min(geo.size.height * 0.6, 460))
+                    } else {
+                        videoArea
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 120)
+                    }
                     segmentList
                         // 字幕列表填满视频区下方的剩余空间，成为详情页里**唯一**的滚动区（外层不再套
                         // ScrollView，见 SessionDetailView / SessionListView.detail）——一个窗口只有一个
@@ -96,6 +120,7 @@ struct MediaTranscriptPlayerView: View {
         .task(id: urls) {
             resetForNewSession()
             if isDetached { await activate() }
+            await loadThumbnail()
         }
         .onChange(of: segments) {
             subtitleModel.segments = segments
@@ -110,61 +135,61 @@ struct MediaTranscriptPlayerView: View {
         }
     }
 
-    /// 视频/封面区随容器高度自适应：占 ~42%，但夹在 [180, 380] 之间，避免窗口太矮时糊成一条、
-    /// 或太高时占掉过多本该留给字幕列表的空间。
-    private func videoAreaHeight(for total: CGFloat) -> CGFloat {
-        min(max(total * 0.42, 180), 380)
-    }
-
     @ViewBuilder
     private var videoArea: some View {
-        if isDetached {
-            ContentUnavailableView {
-                Label("视频已弹出播放", systemImage: "rectangle.on.rectangle")
-            } description: {
-                Text("在独立窗口里继续播放，音频和字幕保持同步；关掉那个窗口会自动收回到这里。")
-            } actions: {
-                Button("收回到这里") { closeDetachedWindow() }
-            }
-        } else if isActivated {
-            ZStack(alignment: .bottom) {
-                VideoPlayer(player: player)
-                if let text = currentSubtitle {
-                    subtitleCaption(text)
+        Group {
+            if isDetached {
+                ContentUnavailableView {
+                    Label("视频已弹出播放", systemImage: "rectangle.on.rectangle")
+                } description: {
+                    Text("在独立窗口里继续播放，音频和字幕保持同步；关掉那个窗口会自动收回到这里。")
+                } actions: {
+                    Button("收回到这里") { closeDetachedWindow() }
                 }
-                // 首次加载本文件的 moov 采样表有短暂延迟，给个提示，不然看起来像没反应。
-                if isLoading {
-                    ProgressView()
-                        .controlSize(.large)
-                        .padding(16)
-                        .background(.black.opacity(0.4), in: RoundedRectangle(cornerRadius: 10))
+            } else if isActivated {
+                ZStack(alignment: .bottom) {
+                    SystemVideoPlayer(player: player, captionOptions: captionOptions)
+                    if captionOptions.isVisible, let text = currentSubtitle {
+                        subtitleCaption(text)
+                    }
+                    // 首次加载本文件的 moov 采样表有短暂延迟，给个提示，不然看起来像没反应。
+                    if isLoading {
+                        ProgressView()
+                            .controlSize(.large)
+                            .padding(16)
+                            .background(.black.opacity(0.4), in: RoundedRectangle(cornerRadius: 10))
+                    }
                 }
+            } else {
+                coverPlaceholder
             }
-        } else {
-            coverPlaceholder
         }
+        // 视频比例不满时的留白 = 窗口背景色（跟随主题），圆角画面 —— 参考苹果 Developer app 的观感。
+        .background(Color(nsColor: .windowBackgroundColor))
+        .clipShape(RoundedRectangle(cornerRadius: 12))
     }
 
     /// 未激活时的静态封面：不实例化 AVPlayerItem，所以切换会话到这一步是零延迟、不会闪。
-    /// 点封面（或点任意分段）才 activate() 加载并开始播放。
+    /// 显示视频首帧（纯音频没有则只有播放按钮）+ 居中的圆形播放按钮，点一下 activate() 加载并播放。
     private var coverPlaceholder: some View {
         ZStack {
-            LinearGradient(colors: [Color.black.opacity(0.88), Color.black.opacity(0.62)],
-                           startPoint: .top, endPoint: .bottom)
+            if let thumbnail {
+                Image(nsImage: thumbnail)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)   // 外层已按视频比例定框，这里填满即可、无边
+            }
             if isLoading {
                 ProgressView().controlSize(.large).tint(.white)
             } else {
-                VStack(spacing: 10) {
-                    Image(systemName: "play.circle.fill")
-                        .font(.system(size: 56))
-                        .foregroundStyle(.white.opacity(0.92))
-                    Text("点击播放")
-                        .font(.callout)
-                        .foregroundStyle(.white.opacity(0.75))
-                }
+                Image(systemName: "play.fill")
+                    .font(.system(size: 26, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .offset(x: 2)   // 三角形视觉居中
+                    .frame(width: 72, height: 72)
+                    .background(.black.opacity(0.45), in: Circle())
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(Rectangle())
         .onTapGesture { playFromStart() }
     }
@@ -206,7 +231,8 @@ struct MediaTranscriptPlayerView: View {
             .padding(.vertical, 6)
             .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 8))
             .foregroundStyle(.white)
-            .padding(.bottom, 32)
+            // 抬到 AVKit 系统控制条（进度/音量，浮在视频底部 ~44pt）之上，避免视觉重叠。
+            .padding(.bottom, 64)
             .allowsHitTesting(false)
     }
 
@@ -256,7 +282,33 @@ struct MediaTranscriptPlayerView: View {
         currentTime = 0
         activeSegmentID = nil
         subtitleModel.currentTime = 0
+        thumbnail = nil
+        videoAspect = nil
         refreshDetachedContentIfNeeded()
+    }
+
+    /// 导出第一个 take 的首帧作为封面 + 记下视频宽高比（异步，不阻塞）。纯音频保持 nil（紧凑封面）。
+    private func loadThumbnail() async {
+        guard let url = urls.first else { thumbnail = nil; videoAspect = nil; return }
+        // .task(id: urls) 会在会话切换时取消并重跑，所以到这里 urls 仍是这次的，直接赋值即可。
+        let image = await Self.firstFrame(of: url)
+        thumbnail = image
+        videoAspect = (image != nil && image!.size.height > 0) ? image!.size.width / image!.size.height : nil
+    }
+
+    nonisolated private static func firstFrame(of url: URL) async -> NSImage? {
+        let asset = AVURLAsset(url: url)
+        // 纯音频（无视频轨）没画面，别白生成。
+        guard let videoTracks = try? await asset.loadTracks(withMediaType: .video),
+              !videoTracks.isEmpty else { return nil }
+        let generator = AVAssetImageGenerator(asset: asset)
+        generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = CGSize(width: 1280, height: 1280)
+        // 取 0.2s 而非第 0 帧——首帧常是全黑/淡入。
+        let time = CMTime(seconds: 0.2, preferredTimescale: 600)
+        guard let cgImage = try? await generator.image(at: time).image else { return nil }
+        // 用真实像素尺寸建 NSImage：既保证渲染清晰，也让 .size 能算出正确宽高比。
+        return NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height))
     }
 
     /// 首次真正加载并接管播放：建 AVPlayerItem（多 take 拼接是异步的）、挂时间观察者。幂等——
@@ -304,7 +356,7 @@ struct MediaTranscriptPlayerView: View {
             Task {
                 await activate()   // 弹窗播放需要 player 已加载内容
                 detachedWindow.onClose = { isDetached = false }
-                detachedWindow.show(title: title, content: AnyView(DetachedVideoContentView(player: player, segments: segments)))
+                detachedWindow.show(title: title, content: AnyView(DetachedVideoContentView(player: player, segments: segments, captionOptions: captionOptions)))
                 isDetached = true
             }
         }
@@ -317,7 +369,7 @@ struct MediaTranscriptPlayerView: View {
 
     private func refreshDetachedContentIfNeeded() {
         guard isDetached else { return }
-        detachedWindow.updateContent(AnyView(DetachedVideoContentView(player: player, segments: segments)))
+        detachedWindow.updateContent(AnyView(DetachedVideoContentView(player: player, segments: segments, captionOptions: captionOptions)))
     }
 
     /// 把多个 take 的音频文件依次拼接成一条无缝时间轴（都是纯音频轨，不涉及视频拼接）。
@@ -369,19 +421,77 @@ private struct SegmentRow: View {
     }
 }
 
+/// 用 AppKit 的 `AVPlayerView` 承载视频，保留**系统原生控制条**（进度/时间/音量/全屏/AirPlay），
+/// 并通过 `actionPopUpButtonMenu` 在控制条里加一个原生动作按钮，菜单里放「字幕」显示开关。
+/// 这是原生 macOS 往系统控制条加控件的唯一官方途径——UIKit 的 `transportBarCustomMenuItems`
+/// （苹果 Developer app 那种直接 CC 图标用的）在 AppKit AVKit 里并不存在。
+private struct SystemVideoPlayer: NSViewRepresentable {
+    let player: AVPlayer
+    let captionOptions: VideoCaptionOptions
+
+    func makeCoordinator() -> Coordinator { Coordinator(captionOptions: captionOptions) }
+
+    func makeNSView(context: Context) -> AVPlayerView {
+        let view = AVPlayerView()
+        view.player = player
+        view.controlsStyle = .inline
+        view.videoGravity = .resizeAspect   // 保持比例、居中
+        view.actionPopUpButtonMenu = context.coordinator.menu
+        // 让画面比例不满时的留白（letterbox/pillarbox）用**窗口背景色**而不是刺眼纯黑，
+        // 跟随明暗主题，视觉上像「两侧空白」而不是黑边（参考苹果 Developer app）。
+        view.wantsLayer = true
+        view.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
+        return view
+    }
+
+    func updateNSView(_ view: AVPlayerView, context: Context) {
+        if view.player !== player { view.player = player }
+        view.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor   // 跟随主题切换
+        context.coordinator.captionOptions = captionOptions
+        context.coordinator.syncMenuState()   // 别处（若有）切换后，让栏里菜单的勾选跟上
+    }
+
+    /// 持有那一个「字幕」菜单项，处理它的点击（toggle 共享的 captionOptions）并同步勾选态。
+    @MainActor
+    final class Coordinator: NSObject {
+        var captionOptions: VideoCaptionOptions
+        let menu = NSMenu()
+        private let captionItem = NSMenuItem(title: String(localized: "字幕"), action: nil, keyEquivalent: "")
+
+        init(captionOptions: VideoCaptionOptions) {
+            self.captionOptions = captionOptions
+            super.init()
+            captionItem.target = self
+            captionItem.action = #selector(toggleCaption)
+            menu.addItem(captionItem)
+            syncMenuState()
+        }
+
+        func syncMenuState() {
+            captionItem.state = captionOptions.isVisible ? .on : .off
+        }
+
+        @objc private func toggleCaption() {
+            captionOptions.isVisible.toggle()
+            syncMenuState()
+        }
+    }
+}
+
 /// 弹出窗口里的播放内容：视频 + 底部字幕叠层，自带一份独立的时间观察者（AVPlayer 允许
 /// 多个观察者同时挂着），不需要跟内嵌视图共享 currentTime——两边各自订阅同一个 player。
 private struct DetachedVideoContentView: View {
     let player: AVPlayer
     let segments: [TranscriptSegment]
+    let captionOptions: VideoCaptionOptions
 
     @State private var currentTime: TimeInterval = 0
     @State private var timeObserver: Any?
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            VideoPlayer(player: player)
-            if let text = currentSubtitle {
+            SystemVideoPlayer(player: player, captionOptions: captionOptions)
+            if captionOptions.isVisible, let text = currentSubtitle {
                 Text(text)
                     .font(.title2.weight(.medium))
                     .multilineTextAlignment(.center)
@@ -389,7 +499,8 @@ private struct DetachedVideoContentView: View {
                     .padding(.vertical, 8)
                     .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 10))
                     .foregroundStyle(.white)
-                    .padding(.bottom, 28)
+                    // 抬到 AVKit 系统控制条之上，避免和进度/音量重叠。
+                    .padding(.bottom, 64)
                     .allowsHitTesting(false)
             }
         }
