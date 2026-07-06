@@ -1,9 +1,17 @@
 import Foundation
 import OSLog
 
-/// 所有 session 的持久化存储与内存态唯一真相来源。磁盘布局：
-///   ~/Library/Application Support/AudioCap/Sessions/<session-id>/session.json
-///   ~/Library/Application Support/AudioCap/Sessions/<session-id>/<take-audio-file>
+/// 所有 session 的持久化存储与内存态唯一真相来源。
+///
+/// 存储分层（SQLite 主 + JSON 备份镜像）：
+///   ~/Library/Application Support/AudioCap/Sessions/sessions.sqlite   ← 主存储（GRDB）
+///   ~/Library/Application Support/AudioCap/Sessions/<id>/session.json ← 备份镜像（可读/导出/重建 DB）
+///   ~/Library/Application Support/AudioCap/Sessions/<id>/<take-audio> ← 音频文件
+///
+/// 内存里 `sessions` 持有的是**轻量记录**：takes 的状态/时长/task_id 都在，但 `segments`
+/// （数据大头）默认为空——列表和启动只需要轻量元数据，不解码 segments，所以再多历史也不卡。
+/// 打开某个会话详情时才 `hydrate(_:)` 从 SQLite 按需读回该会话的 segments。
+///
 /// 方法均假定在主线程调用；后台代码通过 DispatchQueue.main.async 回调进来
 /// （跟仓库里 onMain(_:) 的惯例保持一致）。
 @Observable
@@ -15,12 +23,26 @@ final class SessionStore {
     private let fm = FileManager.default
     let sessionsRoot: URL
 
+    /// SQLite 主存储（GRDB）。仅在极端 FS 故障下开库失败时为 nil，此时退化为纯内存态（无持久化）。
+    @ObservationIgnored private let db: SessionDatabase?
+    /// 已经从 DB 读回过 segments 的会话，避免详情页每次重绘都重复读库。
+    @ObservationIgnored private var hydratedSessionIDs: Set<UUID> = []
+
     private static let sessionFileName = "session.json"
+    private static let databaseFileName = "sessions.sqlite"
 
     /// root 为 nil 时用真实的 Application Support 目录；测试传一个临时目录进来，
     /// 不碰用户真实数据。
     init(root: URL? = nil) {
-        self.sessionsRoot = root ?? URL.applicationSupport.appendingPathComponent("Sessions", isDirectory: true)
+        let sessionsRoot = root ?? URL.applicationSupport.appendingPathComponent("Sessions", isDirectory: true)
+        self.sessionsRoot = sessionsRoot
+        try? FileManager.default.createDirectory(at: sessionsRoot, withIntermediateDirectories: true)
+        do {
+            self.db = try SessionDatabase(fileURL: sessionsRoot.appendingPathComponent(Self.databaseFileName))
+        } catch {
+            self.db = nil
+            logger.error("打开 SQLite 失败，退化为纯内存态：\(error, privacy: .public)")
+        }
     }
 
     func directory(for sessionID: UUID) -> URL {
@@ -34,52 +56,37 @@ final class SessionStore {
     // MARK: - 加载
 
     func loadAll() {
-        var loaded: [SessionRecord] = []
-        let dirs = (try? fm.contentsOfDirectory(at: sessionsRoot, includingPropertiesForKeys: nil)) ?? []
+        reconcileOrphanJSON()
+        var loaded = (try? db?.loadLightSessions()) ?? []
 
-        for dir in dirs {
-            let jsonURL = dir.appendingPathComponent(Self.sessionFileName)
-            guard let data = try? Data(contentsOf: jsonURL),
-                  var record = try? JSONDecoder.audioCap.decode(SessionRecord.self, from: data) else { continue }
-
-            // 上次异常退出可能把某个 take 卡在进行中。区分能不能重连：
-            //   .transcribing 且存了 offlineTaskID → 服务端任务多半还在跑，保留原状，
-            //     交给 TakeTranscriptionRunner.resumeInterrupted 续查同一个任务（断线重连）；
-            //   其余进行中态（.recording / .uploading / 没存 id 的 .transcribing）→ 无从重连，
-            //     标记失败等重试（上传中断只能重传，录制中断音频可能不完整）。
-            var mutated = false
-            for i in record.takes.indices {
-                switch record.takes[i].status {
-                case .transcribing where (record.takes[i].offlineTaskID?.isEmpty == false):
-                    break
+        // 上次异常退出可能把某个 take 卡在进行中。区分能不能重连：
+        //   .transcribing 且存了 offlineTaskID → 服务端任务多半还在跑，保留原状，
+        //     交给 TakeTranscriptionRunner.resumeInterrupted 续查同一个任务（断线重连）；
+        //   其余进行中态（.recording / .uploading / 没存 id 的 .transcribing）→ 无从重连，
+        //     标记失败等重试（上传中断只能重传，录制中断音频可能不完整）。
+        // 只改状态、不动 segments（这里是轻量记录），改完写回 DB（不 bump updatedAt，保持排序）。
+        for i in loaded.indices {
+            for j in loaded[i].takes.indices {
+                let newStatus: TakeStatus?
+                switch loaded[i].takes[j].status {
+                case .transcribing where (loaded[i].takes[j].offlineTaskID?.isEmpty == false):
+                    newStatus = nil
                 case .recording:
-                    record.takes[i].status = .failed(message: String(localized: "录制中断，请重试"))
-                    mutated = true
-                case .queued, .uploading, .transcribing:
-                    record.takes[i].status = .failed(message: String(localized: "转写中断，请重试"))
-                    mutated = true
+                    newStatus = .failed(message: TakeStatus.recordingInterruptedMessage)
+                case .queued, .extracting, .uploading, .transcribing:
+                    newStatus = .failed(message: TakeStatus.transcriptionInterruptedMessage)
                 default:
-                    break
+                    newStatus = nil
+                }
+                if let newStatus {
+                    loaded[i].takes[j].status = newStatus
+                    try? db?.saveTake(loaded[i].takes[j], sessionID: loaded[i].id, ordinal: j, segmentsChanged: false)
+                    mirror(loaded[i].id)
                 }
             }
-
-            // 曾经把服务端 prompt 泄漏（`language <Lang><asr_text>`）原样存过盘，这里补一次清理
-            for i in record.takes.indices {
-                for j in record.takes[i].segments.indices {
-                    let cleaned = record.takes[i].segments[j].text.strippingASRPromptLeak()
-                    if cleaned != record.takes[i].segments[j].text {
-                        record.takes[i].segments[j].text = cleaned
-                        mutated = true
-                    }
-                }
-            }
-
-            if mutated { try? write(record) }
-
-            loaded.append(record)
         }
 
-        sessions = loaded.sorted { $0.updatedAt > $1.updatedAt }
+        sessions = loaded   // DB 已按 updatedAt 倒序返回
     }
 
     // MARK: - CRUD
@@ -90,7 +97,8 @@ final class SessionStore {
         let record = SessionRecord(mode: mode, source: source, createdAt: now, updatedAt: now)
         try? fm.createDirectory(at: directory(for: record.id), withIntermediateDirectories: true)
         sessions.insert(record, at: 0)
-        try? write(record)
+        try? db?.insertSession(record)
+        mirror(record.id)
         return record
     }
 
@@ -98,43 +106,131 @@ final class SessionStore {
     func addTake(sessionID: UUID, audioFileName: String) -> TakeRecord? {
         guard let idx = sessions.firstIndex(where: { $0.id == sessionID }) else { return nil }
         let take = TakeRecord(audioFileName: audioFileName)
+        let ordinal = sessions[idx].takes.count
         sessions[idx].takes.append(take)
         sessions[idx].updatedAt = .now
-        persist(sessions[idx])
+        try? db?.insertTake(take, sessionID: sessionID, ordinal: ordinal)
+        try? db?.touchSession(sessionID, updatedAt: sessions[idx].updatedAt)
+        mirror(sessionID)
         return take
     }
 
     func updateTake(sessionID: UUID, takeID: UUID, _ mutate: (inout TakeRecord) -> Void) {
         guard let sIdx = sessions.firstIndex(where: { $0.id == sessionID }),
               let tIdx = sessions[sIdx].takes.firstIndex(where: { $0.id == takeID }) else { return }
+
+        let before = sessions[sIdx].takes[tIdx]
         mutate(&sessions[sIdx].takes[tIdx])
+        let after = sessions[sIdx].takes[tIdx]
         sessions[sIdx].updatedAt = .now
-        persist(sessions[sIdx])
+
+        let segmentsChanged = before.segments != after.segments
+        try? db?.saveTake(after, sessionID: sessionID, ordinal: tIdx, segmentsChanged: segmentsChanged)
+        try? db?.touchSession(sessionID, updatedAt: sessions[sIdx].updatedAt)
+
+        // JSON 备份镜像只在**结构性**变化时同步写（状态阶段切换、task_id 变化）——
+        // 而不是每次进度/partial tick 都写整份 JSON。`.done` 落定时状态阶段变化会触发一次镜像，
+        // 那时 segments 已是最终结果，备份即完整。进度/partial 只落 SQLite（主存储）。
+        if statusPhase(before.status) != statusPhase(after.status) || before.offlineTaskID != after.offlineTaskID {
+            mirror(sessionID)
+        }
     }
 
     func session(_ id: UUID) -> SessionRecord? {
         sessions.first { $0.id == id }
     }
 
+    /// 详情用：从 SQLite 按需把该会话的 segments 读回内存记录（列表/启动不会加载 segments）。
+    /// 只填充内存里 segments 仍为空的 take——正在转写的 take 其 partial 结果已在内存里，不覆盖。
+    ///
+    /// 读库 + JSON 解码 + 每句 strip 挪到**后台线程**（`Task.detached`），解码完再回主线程按需
+    /// 填充——打开会话时不再同步阻塞 UI（解码耗时随录音时长增长，长录音更明显）。`@MainActor`
+    /// 保证 await 前后对 `sessions`/`hydratedSessionIDs` 的读写都在主线程，与 @Observable 语义一致。
+    @MainActor
+    func hydrate(_ id: UUID) async {
+        guard !hydratedSessionIDs.contains(id), let db,
+              sessions.contains(where: { $0.id == id }) else { return }
+        let map = await Task.detached(priority: .userInitiated) {
+            try? db.segments(forSession: id)
+        }.value
+        guard let map else { return }   // 读库失败：不标记 hydrated，下次打开再试
+        // await 期间 sessions 可能已变（新建会话插到 index 0 会挪动其它项），重新定位。
+        guard let idx = sessions.firstIndex(where: { $0.id == id }) else { return }
+        for j in sessions[idx].takes.indices where sessions[idx].takes[j].segments.isEmpty {
+            if let segs = map[sessions[idx].takes[j].id], !segs.isEmpty {
+                sessions[idx].takes[j].segments = segs
+            }
+        }
+        hydratedSessionIDs.insert(id)
+    }
+
+    /// loadAll 之后，有多少个 take 是因为上次异常退出被标成中断（而非其他原因失败）——
+    /// 用于启动时决定要不要自动/提示恢复。
+    var interruptedTakeCount: Int {
+        sessions.reduce(0) { $0 + $1.takes.filter(\.wasInterruptedByAppExit).count }
+    }
+
     func delete(sessionID: UUID) {
         sessions.removeAll { $0.id == sessionID }
+        hydratedSessionIDs.remove(sessionID)
+        try? db?.deleteSession(sessionID)
         try? fm.removeItem(at: directory(for: sessionID))
     }
 
-    // MARK: - 落盘
+    // MARK: - JSON ↔ SQLite 对账
 
-    private func persist(_ record: SessionRecord) {
-        do {
-            try write(record)
-        } catch {
-            logger.error("Failed to persist session \(record.id, privacy: .public): \(error, privacy: .public)")
+    /// 每次 loadAll 前跟磁盘对一次账：把 `Sessions/<id>/session.json` 里**还没进 SQLite** 的会话
+    /// 自动补录（老版本升级、备份还原、手动放回目录等都能被拾起）。
+    ///
+    /// 开销很小、不影响启动速度：只列目录 + 查一次库里已有的 id 集合，**已入库的会话直接按目录名
+    /// 跳过、不解码它的 JSON**；只有确实缺失的孤儿 JSON 才会被解码并写入。
+    private func reconcileOrphanJSON() {
+        guard let db else { return }
+        let existing = (try? db.existingSessionIDs()) ?? []
+        let dirs = (try? fm.contentsOfDirectory(at: sessionsRoot, includingPropertiesForKeys: [.isDirectoryKey])) ?? []
+        for dir in dirs {
+            guard (try? dir.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true else { continue }
+            let name = dir.lastPathComponent
+            // 目录名不是 UUID（比如 sessions.sqlite 的兄弟文件目录）或已经在库里 → 跳过，不解码。
+            guard UUID(uuidString: name) != nil, !existing.contains(name) else { continue }
+            let jsonURL = dir.appendingPathComponent(Self.sessionFileName)
+            guard let data = try? Data(contentsOf: jsonURL),
+                  let record = try? JSONDecoder.audioCap.decode(SessionRecord.self, from: data) else { continue }
+            do {
+                try db.importIfAbsent(record)
+                logger.info("从 JSON 补录未入库的会话：\(record.id, privacy: .public)")
+            } catch {
+                logger.error("补录会话失败 \(name, privacy: .public): \(error, privacy: .public)")
+            }
         }
     }
 
-    private func write(_ record: SessionRecord) throws {
-        try fm.createDirectory(at: directory(for: record.id), withIntermediateDirectories: true)
-        let data = try JSONEncoder.audioCap.encode(record)
-        try data.write(to: directory(for: record.id).appendingPathComponent(Self.sessionFileName), options: .atomic)
+    // MARK: - JSON 备份镜像
+
+    /// 从 SQLite（主存储，权威）读回该会话的完整记录，写成 `session.json` 备份镜像。
+    /// 同步执行但只在结构性变化时调用（见 updateTake），不在进度热路径上。
+    private func mirror(_ id: UUID) {
+        guard let record = try? db?.fullSession(id),
+              let data = try? JSONEncoder.audioCap.encode(record) else { return }
+        do {
+            try fm.createDirectory(at: directory(for: id), withIntermediateDirectories: true)
+            try data.write(to: directory(for: id).appendingPathComponent(Self.sessionFileName), options: .atomic)
+        } catch {
+            logger.error("写 session.json 备份镜像失败 \(id, privacy: .public): \(error, privacy: .public)")
+        }
+    }
+
+    /// TakeStatus 的「阶段」判别（忽略关联值）：用于判断是否发生了结构性状态切换。
+    private func statusPhase(_ status: TakeStatus) -> Int {
+        switch status {
+        case .recording: 0
+        case .queued: 1
+        case .extracting: 2
+        case .uploading: 3
+        case .transcribing: 4
+        case .done: 5
+        case .failed: 6
+        }
     }
 }
 

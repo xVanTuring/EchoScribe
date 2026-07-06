@@ -188,6 +188,9 @@ final class TakeTranscriptionRunner {
         let takeID = job.takeID
         do {
             try Task.checkCancellation()
+            onMain {
+                store.updateTake(sessionID: sessionID, takeID: takeID) { $0.status = .extracting }
+            }
             let (pcm, duration) = try await job.extract()
             try Task.checkCancellation()
             logger.info("take \(takeID, privacy: .public) 开始离线转写：\(pcm.count) PCM 字节")
@@ -252,6 +255,20 @@ final class TakeTranscriptionRunner {
                 }
             }
         }
+    }
+
+    /// 把上次异常退出被 SessionStore.loadAll 标成中断（非其他原因失败）的 take 全部重新提交。
+    /// 供设置里的「自动恢复」策略、或「提示后一键恢复」横幅的确认按钮调用。返回实际提交的数量。
+    @discardableResult
+    func retryAllInterrupted(store: SessionStore) -> Int {
+        var count = 0
+        for session in store.sessions {
+            for take in session.takes where take.wasInterruptedByAppExit {
+                retry(sessionID: session.id, take: take, store: store)
+                count += 1
+            }
+        }
+        return count
     }
 
     // MARK: - 断线重连（不占并发额度）

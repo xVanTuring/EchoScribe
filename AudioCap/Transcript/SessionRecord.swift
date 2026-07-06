@@ -18,11 +18,22 @@ enum TakeStatus: Codable, Hashable {
     case recording
     /// 离线：已入队，等待空闲的并发额度（可在设置里配置同时跑几个，默认 1）。
     case queued
+    /// 离线：已经拿到并发额度，正在从原始音频文件解码提取 16kHz 单声道 PCM
+    /// （导入文件 / 重试 / 离线重转都要走这步，大文件可能耗时几秒）——跟 .queued
+    /// 的区别是这一步已经在真正处理，不是干等额度。
+    case extracting
     /// 离线：整段音频正在上传（fraction 0.0~1.0）。上传完拿到 task_id 后转入 .transcribing。
     case uploading(fraction: Double)
     case transcribing(done: Int, total: Int)
     case done
     case failed(message: String)
+
+    /// SessionStore.loadAll 把上次异常退出时卡住的 take 标成 .failed 时用的两条固定文案。
+    /// 单独抽出来是因为「中断可自动重跑」需要跟其他原因的失败（网络错误、服务端拒绝等）区分开，
+    /// 而 TakeStatus 本身没有为这个区分单开一个 case（不想再牵一遍两处穷举 switch，见
+    /// SessionDetailView.takeRow / SessionListView.SessionRow.statusBadge）。
+    static let recordingInterruptedMessage = String(localized: "录制中断，请重试")
+    static let transcriptionInterruptedMessage = String(localized: "转写中断，请重试")
 }
 
 /// 一次 Start→Stop 录制 / 一次文件导入，对应磁盘上一份单独的音频文件。
@@ -45,6 +56,15 @@ struct TakeRecord: Codable, Identifiable, Hashable {
         self.segments = segments
         self.status = status
         self.offlineTaskID = offlineTaskID
+    }
+
+    /// 上次异常退出时被 loadAll 标成中断（而非真正的转写/网络失败），audio 已经在磁盘上
+    /// 完好或部分完好，可以直接用 TakeTranscriptionRunner.retry 重新提交，不需要用户判断。
+    var wasInterruptedByAppExit: Bool {
+        if case .failed(let message) = status {
+            return message == TakeStatus.recordingInterruptedMessage || message == TakeStatus.transcriptionInterruptedMessage
+        }
+        return false
     }
 }
 
@@ -77,7 +97,9 @@ struct SessionRecord: Codable, Identifiable, Hashable {
         var result: [TranscriptSegment] = []
         for take in takes {
             for seg in take.segments {
-                result.append(TranscriptSegment(start: cumulative + seg.start, end: cumulative + seg.end, text: seg.text))
+                // 沿用原 segment 的 id：globalSegments 会在详情页 body 里被反复求值，
+                // 每次新生成 UUID 会让 SwiftUI 认不出是同一条、整列表重绘卡顿。
+                result.append(TranscriptSegment(id: seg.id, start: cumulative + seg.start, end: cumulative + seg.end, text: seg.text))
             }
             cumulative += take.duration
         }
@@ -91,7 +113,7 @@ struct SessionRecord: Codable, Identifiable, Hashable {
         }
         if let inProgress = takes.first(where: {
             switch $0.status {
-            case .recording, .queued, .uploading, .transcribing: true
+            case .recording, .queued, .extracting, .uploading, .transcribing: true
             default: false
             }
         }) {

@@ -46,7 +46,7 @@ final class TakeTranscriptionRunnerTests: XCTestCase {
         while Date() < deadline {
             if let status = store.session(sessionID)?.takes.first(where: { $0.id == takeID })?.status {
                 switch status {
-                case .transcribing, .recording, .uploading, .queued: break
+                case .transcribing, .recording, .uploading, .queued, .extracting: break
                 default: return status
                 }
             }
@@ -137,6 +137,42 @@ final class TakeTranscriptionRunnerTests: XCTestCase {
         guard case .failed = status else {
             return XCTFail("expected failed status for missing audio file, got \(String(describing: status))")
         }
+    }
+
+    func testRetryAllInterruptedResubmitsOnlyAppExitInterruptionsNotGenuineFailures() async throws {
+        let store = makeStore()
+        let runner = makeRunner()
+        let session = store.create(mode: .offline, source: .liveCapture(processName: "Test"))
+        guard let interruptedTake = store.addTake(sessionID: session.id, audioFileName: "take-1.wav"),
+              let genuineFailureTake = store.addTake(sessionID: session.id, audioFileName: "take-2.wav") else {
+            return XCTFail("expected takes")
+        }
+        // 中断态的音频需要已经落盘（重试要从磁盘读回来）；另一个是普通失败，不该被自动重跑。
+        let wav = WAVWriter.pcm16Mono(toneData(seconds: 2), sampleRate: 16000)
+        try wav.write(to: store.audioURL(sessionID: session.id, take: interruptedTake))
+        store.updateTake(sessionID: session.id, takeID: interruptedTake.id) {
+            $0.status = .failed(message: TakeStatus.transcriptionInterruptedMessage)
+            $0.duration = 2
+        }
+        store.updateTake(sessionID: session.id, takeID: genuineFailureTake.id) {
+            $0.status = .failed(message: "服务端拒绝请求")
+        }
+
+        MockASRURLProtocol.responses = [.init(statusCode: 200, body: Data(#"{"text":"恢复成功"}"#.utf8))]
+        let count = runner.retryAllInterrupted(store: store)
+        XCTAssertEqual(count, 1)
+
+        let status = await waitUntilSettled(sessionID: session.id, takeID: interruptedTake.id, store: store)
+        guard case .done = status else {
+            return XCTFail("expected done after auto-resume, got \(String(describing: status))")
+        }
+        XCTAssertEqual(store.session(session.id)?.takes.first { $0.id == interruptedTake.id }?.segments.first?.text, "恢复成功")
+
+        // 普通失败的那个不该被动过。
+        guard case .failed(let message) = store.session(session.id)?.takes.first(where: { $0.id == genuineFailureTake.id })?.status else {
+            return XCTFail("expected genuine failure to remain untouched")
+        }
+        XCTAssertEqual(message, "服务端拒绝请求")
     }
 
     func testResumeInterruptedResumesPersistedTask() async throws {

@@ -110,6 +110,25 @@ final class SessionStoreTests: XCTestCase {
         }
     }
 
+    func testInterruptedTakeCountCountsOnlyAppExitInterruptionsNotOtherFailures() {
+        let store1 = makeStore()
+        let session = store1.create(mode: .offline, source: .liveCapture(processName: "X"))
+        guard let interruptedTake = store1.addTake(sessionID: session.id, audioFileName: "take-1.wav"),
+              let genuineFailureTake = store1.addTake(sessionID: session.id, audioFileName: "take-2.wav") else {
+            return XCTFail("expected takes")
+        }
+        // 一个卡在录制中（真正的中断），另一个已经是转写失败（比如网络错误）——不该被算作可自动恢复。
+        store1.updateTake(sessionID: session.id, takeID: interruptedTake.id) { $0.status = .recording }
+        store1.updateTake(sessionID: session.id, takeID: genuineFailureTake.id) { $0.status = .failed(message: "服务端拒绝请求") }
+
+        let store2 = makeStore()
+        store2.loadAll()
+
+        XCTAssertEqual(store2.interruptedTakeCount, 1)
+        let restoredGenuineFailure = store2.session(session.id)?.takes.first { $0.id == genuineFailureTake.id }
+        XCTAssertFalse(restoredGenuineFailure?.wasInterruptedByAppExit ?? true)
+    }
+
     func testLoadAllKeepsResumableTranscribingTakeWithTaskID() {
         let store1 = makeStore()
         let session = store1.create(mode: .offline, source: .liveCapture(processName: "X"))
@@ -149,7 +168,7 @@ final class SessionStoreTests: XCTestCase {
         }
     }
 
-    func testLoadAllStripsLeakedASRPromptFromPersistedSegments() {
+    func testLoadAllStripsLeakedASRPromptFromPersistedSegments() async {
         let store1 = makeStore()
         let session = store1.create(mode: .offline, source: .importedFile(originalName: "clip.mov"))
         guard let take = store1.addTake(sessionID: session.id, audioFileName: "take-1.wav") else {
@@ -162,6 +181,9 @@ final class SessionStoreTests: XCTestCase {
 
         let store2 = makeStore()
         store2.loadAll()
+        // loadAll 是不含 segments 的轻量加载；segments 在打开详情时才 hydrate 回来，
+        // 泄漏的 prompt 也在这一步（读库）被清理。
+        await store2.hydrate(session.id)
 
         XCTAssertEqual(store2.session(session.id)?.takes.first?.segments.first?.text, "你好")
     }
@@ -177,5 +199,108 @@ final class SessionStoreTests: XCTestCase {
 
         XCTAssertEqual(store2.sessions.first?.id, newer.id)
         XCTAssertEqual(store2.sessions.last?.id, older.id)
+    }
+
+    // MARK: - SQLite 主存储 / JSON 备份镜像
+
+    /// loadAll 是不含 segments 的轻量加载（状态/时长在，segments 为空）；
+    /// segments 由 hydrate 在打开详情时才从 SQLite 读回。
+    func testLoadAllIsLightAndHydrateLoadsSegments() async {
+        let store1 = makeStore()
+        let session = store1.create(mode: .offline, source: .importedFile(originalName: "clip.mov"))
+        guard let take = store1.addTake(sessionID: session.id, audioFileName: "take-1.wav") else {
+            return XCTFail("expected take")
+        }
+        store1.updateTake(sessionID: session.id, takeID: take.id) {
+            $0.segments = [TranscriptSegment(start: 0, end: 1, text: "你好"),
+                           TranscriptSegment(start: 1, end: 2, text: "世界")]
+            $0.duration = 2
+            $0.status = .done
+        }
+
+        let store2 = makeStore()
+        store2.loadAll()
+
+        // 轻量记录：元数据在，segments 不在。
+        XCTAssertEqual(store2.session(session.id)?.takes.first?.duration, 2)
+        XCTAssertEqual(store2.session(session.id)?.takes.first?.segments.isEmpty, true)
+        guard case .done = store2.session(session.id)?.takes.first?.status else {
+            return XCTFail("expected done status in light record")
+        }
+
+        // hydrate 后才有 segments，顺序保持。
+        await store2.hydrate(session.id)
+        XCTAssertEqual(store2.session(session.id)?.takes.first?.segments.map(\.text), ["你好", "世界"])
+    }
+
+    /// 终态（.done）落定时，JSON 备份镜像应包含完整的 segments（可导出/可重建 DB）。
+    func testJSONMirrorContainsSegmentsAtTerminalState() throws {
+        let store = makeStore()
+        let session = store.create(mode: .offline, source: .importedFile(originalName: "a.mp4"))
+        let take = try XCTUnwrap(store.addTake(sessionID: session.id, audioFileName: "t.wav"))
+        store.updateTake(sessionID: session.id, takeID: take.id) {
+            $0.segments = [TranscriptSegment(start: 0, end: 1, text: "备份")]
+            $0.status = .done
+        }
+
+        let jsonURL = store.directory(for: session.id).appendingPathComponent("session.json")
+        let decoded = try JSONDecoder.audioCap.decode(SessionRecord.self, from: Data(contentsOf: jsonURL))
+        XCTAssertEqual(decoded.takes.first?.segments.first?.text, "备份")
+        guard case .done = decoded.takes.first?.status else {
+            return XCTFail("mirror should reflect terminal status")
+        }
+    }
+
+    /// 老版本（纯 per-session JSON、没有 SQLite）升级上来的数据，首个 store 打开时应被
+    /// 一次性 migration 导入本库，loadAll 能读到、hydrate 能取回 segments。
+    func testLegacyJSONIsImportedOnFirstOpen() async throws {
+        // 手写一份"老格式"的 session.json，不经过任何 store（模拟旧版本落盘的历史数据）。
+        let legacyID = UUID()
+        let takeID = UUID()
+        let legacy = SessionRecord(
+            id: legacyID, mode: .offline, source: .importedFile(originalName: "legacy.mp4"),
+            createdAt: Date(timeIntervalSince1970: 1000), updatedAt: Date(timeIntervalSince1970: 1000),
+            takes: [TakeRecord(id: takeID, audioFileName: "legacy.wav", duration: 3,
+                               segments: [TranscriptSegment(start: 0, end: 1, text: "旧数据")],
+                               status: .done)])
+        let dir = tempRoot.appendingPathComponent(legacyID.uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try JSONEncoder.audioCap.encode(legacy).write(to: dir.appendingPathComponent("session.json"))
+
+        // 首次打开 store（触发导入 migration），再 loadAll。
+        let store = makeStore()
+        store.loadAll()
+
+        XCTAssertEqual(store.session(legacyID)?.takes.first?.duration, 3)
+        await store.hydrate(legacyID)
+        XCTAssertEqual(store.session(legacyID)?.takes.first?.segments.first?.text, "旧数据")
+    }
+
+    /// DB 已存在、且已有正常会话时，后来才出现的孤儿 `session.json`（备份还原/手动放回）
+    /// 也应在下次 loadAll 被自动补录进库——不是只在首次迁移那一下。
+    func testReconcileImportsOrphanJSONAppearingAfterDBExists() async throws {
+        // 库里先有一条正常会话（DB + JSON 都在）。
+        let store1 = makeStore()
+        let normal = store1.create(mode: .offline, source: .liveCapture(processName: "Normal"))
+
+        // 再手写一条"孤儿" session.json：只有 JSON、没进过任何 store。
+        let orphanID = UUID()
+        let orphan = SessionRecord(
+            id: orphanID, mode: .offline, source: .importedFile(originalName: "orphan.mp4"),
+            createdAt: Date(timeIntervalSince1970: 2000), updatedAt: Date(timeIntervalSince1970: 2000),
+            takes: [TakeRecord(audioFileName: "o.wav", duration: 1,
+                               segments: [TranscriptSegment(start: 0, end: 1, text: "孤儿")], status: .done)])
+        let dir = tempRoot.appendingPathComponent(orphanID.uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try JSONEncoder.audioCap.encode(orphan).write(to: dir.appendingPathComponent("session.json"))
+
+        // 新 store（库已存在）loadAll → 孤儿应被补录，原会话也还在。
+        let store2 = makeStore()
+        store2.loadAll()
+
+        XCTAssertNotNil(store2.session(normal.id))
+        XCTAssertNotNil(store2.session(orphanID))
+        await store2.hydrate(orphanID)
+        XCTAssertEqual(store2.session(orphanID)?.takes.first?.segments.first?.text, "孤儿")
     }
 }

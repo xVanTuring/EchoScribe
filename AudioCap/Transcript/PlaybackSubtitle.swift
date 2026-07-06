@@ -19,12 +19,25 @@ final class PlaybackSubtitleModel {
     }
 }
 
+/// 桥接 NSWindow/NSPanel 的关闭事件回 SwiftUI 状态：用户点原生红色关闭按钮关掉窗口时，
+/// 也得让对应的 @State（比如「悬浮字幕」按钮是否显示成「已开启」）跟着同步，不能只在
+/// App 这边主动调用 close() 的那条路径里更新，否则点原生关闭按钮后按钮状态会跟实际对不上。
+@MainActor
+final class WindowCloseObserver: NSObject, NSWindowDelegate {
+    private let onClose: () -> Void
+    init(onClose: @escaping () -> Void) { self.onClose = onClose }
+    func windowWillClose(_ notification: Notification) { onClose() }
+}
+
 /// 半透明、可置顶的悬浮字幕面板（播放回看用），绑定 PlaybackSubtitleModel。
 /// 跟实时的 FloatingSubtitlePanel 是同一套面板样式，只是数据源换成了播放进度。
 @MainActor
 final class PlaybackSubtitlePanel {
     private var panel: NSPanel?
     private let model: PlaybackSubtitleModel
+    private var closeObserver: WindowCloseObserver?
+    /// 用户直接点面板原生关闭按钮时触发（而不是调用方主动调 close()）。
+    var onClose: (() -> Void)?
 
     var isVisible: Bool { panel?.isVisible ?? false }
 
@@ -67,6 +80,10 @@ final class PlaybackSubtitlePanel {
             panel.setFrameOrigin(NSPoint(x: x, y: y))
         }
 
+        let observer = WindowCloseObserver { [weak self] in self?.onClose?() }
+        panel.delegate = observer
+        closeObserver = observer
+
         panel.orderFront(nil)
         self.panel = panel
     }
@@ -74,6 +91,7 @@ final class PlaybackSubtitlePanel {
     func close() {
         panel?.close()
         panel = nil
+        closeObserver = nil
     }
 
     func setAlwaysOnTop(_ enabled: Bool) {

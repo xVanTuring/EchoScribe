@@ -84,10 +84,11 @@ struct SessionListView: View {
             }
         } detail: {
             if let selection {
-                ScrollView {
-                    SessionDetailView(store: store, runner: runner, sessionID: selection)
-                        .padding()
-                }
+                // 不套外层 ScrollView：详情页自己填满这块有界高度，字幕列表成为唯一的滚动区
+                // （一个窗口一个滚动条）。MediaTranscriptPlayerView 的 LazyVStack 也因此拿到有界
+                // 视口、保持懒加载——详见 MediaTranscriptPlayerView 里 segmentList 的注释。
+                SessionDetailView(store: store, runner: runner, sessionID: selection)
+                    .padding()
             } else {
                 ContentUnavailableView {
                     Label("选择一个会话", systemImage: "sidebar.left")
@@ -117,24 +118,37 @@ private struct SessionRow: View {
         }
     }
 
+    /// 图标固定放文字右边、紧贴这一行的最右侧——Label 默认图标在文字左边，
+    /// 文字长度一变（"排队中"三个字 vs "4210s" 五个字符）图标位置就跟着漂移，
+    /// 看起来像没对齐；图标放最后，不管文字多长图标都贴在同一条竖线上。
     @ViewBuilder
     private var statusBadge: some View {
         Group {
             switch session.overallStatus {
             case .recording:
-                Label("录制中", systemImage: "record.circle.fill").foregroundStyle(.red)
+                badge("录制中", systemImage: "record.circle.fill", color: .red)
             case .queued:
-                Label("排队中", systemImage: "clock").foregroundStyle(.secondary)
+                badge("排队中", systemImage: "clock", color: .secondary)
+            case .extracting:
+                badge("提取音频中", systemImage: "waveform.circle", color: .orange)
             case .uploading:
-                Label("上传中", systemImage: "arrow.up.circle").foregroundStyle(.orange)
+                badge("上传中", systemImage: "arrow.up.circle", color: .orange)
             case .transcribing:
-                Label("转写中", systemImage: "ellipsis.circle").foregroundStyle(.orange)
+                badge("转写中", systemImage: "ellipsis.circle", color: .orange)
             case .done:
-                Label(String(format: "%.0fs", session.totalDuration), systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                badge(String(format: "%.0fs", session.totalDuration), systemImage: "checkmark.circle.fill", color: .green)
             case .failed:
-                Label("失败", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red)
+                badge("失败", systemImage: "exclamationmark.triangle.fill", color: .red)
             }
         }
         .font(.caption)
+    }
+
+    private func badge(_ text: String, systemImage: String, color: some ShapeStyle) -> some View {
+        HStack(spacing: 4) {
+            Text(text)
+            Image(systemName: systemImage)
+        }
+        .foregroundStyle(color)
     }
 }

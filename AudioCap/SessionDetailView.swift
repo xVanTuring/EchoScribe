@@ -18,21 +18,37 @@ struct SessionDetailView: View {
             VStack(alignment: .leading, spacing: 12) {
                 header(session)
 
-                ForEach(session.takes) { take in
-                    takeRow(session: session, take: take)
+                // 单 take（导入文件/普通录制的常见情况）时状态已经并进 header 第二行了，
+                // 这里不用再重复一遍；多 take 的会话才逐条列出来。
+                if session.takes.count > 1 {
+                    ForEach(session.takes) { take in
+                        takeRow(session: session, take: take)
+                    }
                 }
 
                 if hasPreview(session) {
+                    // 不加 .id(session.id)：MediaTranscriptPlayerView 自己用 .task(id: urls)
+                    // 在 urls 变化时换播放内容（同一个 player 换 currentItem），全部重建反而
+                    // 会让视频区每次切换会话都黑一下再出现。
                     MediaTranscriptPlayerView(
+                        title: session.title,
                         urls: session.takes.map { store.audioURL(sessionID: session.id, take: $0) },
                         segments: session.globalSegments
                     )
+                    // 填满 header 下方的剩余高度：字幕列表因此拿到有界视口、保持懒加载，
+                    // 且成为详情页里唯一的滚动区（外层已不套 ScrollView）。
+                    .frame(maxHeight: .infinity)
                 }
 
                 if let exportError {
                     Text(exportError).font(.caption).foregroundStyle(.red)
                 }
             }
+            // 填满 detail 这块有界高度，让上面的 player 有剩余空间可扩展；内容不够也顶端对齐。
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            // 详情页打开时才从 SQLite 按需读回该会话的 segments（列表/启动是不含 segments 的
+            // 轻量记录）。切换会话时随 sessionID 变化重跑。
+            .task(id: sessionID) { await store.hydrate(sessionID) }
         } else {
             Text("会话不存在").foregroundStyle(.secondary)
         }
@@ -45,11 +61,22 @@ struct SessionDetailView: View {
                     Image(systemName: session.mode == .realtime ? "waveform.badge.mic" : "doc.text.magnifyingglass")
                     Text(session.title).font(.headline)
                 }
-                Text("\(session.createdAt.formatted(date: .abbreviated, time: .shortened)) · \(String(format: "%.1f", session.totalDuration))s")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                // 单 take 时把它的状态直接拼到日期/时长这一行后面，省一整行；
+                // 多 take 没有单一状态可拼，各自的状态在下面 takeRow 里逐条列。
+                HStack(spacing: 4) {
+                    Text("\(session.createdAt.formatted(date: .abbreviated, time: .shortened)) · \(String(format: "%.1f", session.totalDuration))s")
+                    if session.takes.count == 1, let take = session.takes.first {
+                        Text("·")
+                        statusIndicator(take)
+                    }
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
             }
             Spacer()
+            if session.takes.count == 1, let take = session.takes.first {
+                actionButton(session: session, take: take)
+            }
             if session.mode == .realtime, isPlayable(session) {
                 Button {
                     runner.retranscribeOffline(sessionID: session.id, store: store)
@@ -70,39 +97,61 @@ struct SessionDetailView: View {
         }
     }
 
+    /// 只是图标+状态文字（不带时长/按钮），单 take 拼进 header 第二行、
+    /// 多 take 的 takeRow 都用这份，两处的状态展示保持一致。
+    @ViewBuilder
+    private func statusIndicator(_ take: TakeRecord) -> some View {
+        switch take.status {
+        case .recording:
+            Image(systemName: "record.circle.fill").foregroundStyle(.red)
+            Text("录制中…")
+        case .queued:
+            Image(systemName: "clock").foregroundStyle(.secondary)
+            Text("排队中…").foregroundStyle(.secondary)
+        case .extracting:
+            ProgressView().controlSize(.small)
+            Text("提取音频中…")
+        case .uploading(let fraction):
+            ProgressView().controlSize(.small)
+            Text("上传中 ") + Text("\(Int(fraction * 100))%")
+        case .transcribing(let done, let total):
+            ProgressView().controlSize(.small)
+            if total > 0 {
+                Text("转写中 ") + Text("\(Int((Double(done) / Double(total)) * 100))%")
+            } else {
+                Text("转写中…")
+            }
+        case .done:
+            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+            Text("完成")
+        case .failed(let message):
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red)
+            Text(message).foregroundStyle(.red)
+        }
+    }
+
+    /// 「重试」/「重新转写」——只有 .failed / .done 才有，其余状态没有可点的操作。
+    @ViewBuilder
+    private func actionButton(session: SessionRecord, take: TakeRecord) -> some View {
+        switch take.status {
+        case .done:
+            Button("重新转写") { runner.retry(sessionID: session.id, take: take, store: store) }
+        case .failed:
+            Button("重试") { runner.retry(sessionID: session.id, take: take, store: store) }
+        default:
+            EmptyView()
+        }
+    }
+
     @ViewBuilder
     private func takeRow(session: SessionRecord, take: TakeRecord) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                switch take.status {
-                case .recording:
-                    Image(systemName: "record.circle.fill").foregroundStyle(.red)
-                    Text("录制中…")
-                case .queued:
-                    Image(systemName: "clock").foregroundStyle(.secondary)
-                    Text("排队中…").foregroundStyle(.secondary)
-                case .uploading(let fraction):
-                    ProgressView().controlSize(.small)
-                    Text("上传中 ") + Text("\(Int(fraction * 100))%")
-                case .transcribing(let done, let total):
-                    ProgressView().controlSize(.small)
-                    if total > 0 {
-                        Text("转写中 ") + Text("\(Int((Double(done) / Double(total)) * 100))%")
-                    } else {
-                        Text("转写中…")
-                    }
-                case .done:
-                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                    Text("完成") + Text("（\(String(format: "%.1f", take.duration))s）")
-                    Spacer()
-                    Button("重新转写") { runner.retry(sessionID: session.id, take: take, store: store) }
-                case .failed(let message):
-                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red)
-                    Text(message).foregroundStyle(.red)
-                    Spacer()
-                    Button("重试") { runner.retry(sessionID: session.id, take: take, store: store) }
-                }
+        HStack(spacing: 8) {
+            statusIndicator(take)
+            if case .done = take.status {
+                Text("（\(String(format: "%.1f", take.duration))s）").foregroundStyle(.secondary)
             }
+            Spacer()
+            actionButton(session: session, take: take)
         }
         .font(.callout)
     }
@@ -113,12 +162,22 @@ struct SessionDetailView: View {
         }
     }
 
-    /// 只要没有 take 还在录制（音频文件未落盘完）、且已经有分段文本——哪怕只是转写中的
-    /// partial 结果——就直接展示完整播放器+分段列表，而不是单独一个滚动纯文本小框。
+    /// 要不要展示「播放器 + 分段列表」。判定只依赖**轻量记录里就有的信息**（take 状态、内存里的
+    /// partial segments），刻意**不依赖 hydrate 之后才回来的 segments**——否则切到一个还没 hydrate
+    /// 的已完成会话时，会有一帧 segments 还是空、hasPreview 变 false，整个 MediaTranscriptPlayerView
+    /// （连同它 @State 里的 AVPlayer）被移出视图树，hydrate 完又重新建一遍 → 视频区闪一下。
+    /// 用 status 判定后 player 容器在切换前后保持挂载，只换 currentItem，不再闪。
     private func hasPreview(_ session: SessionRecord) -> Bool {
-        !session.globalSegments.isEmpty && !session.takes.contains {
-            if case .recording = $0.status { true } else { false }
+        // 录制中的 take 音频还没落盘完，不能播。
+        if session.takes.contains(where: { if case .recording = $0.status { true } else { false } }) {
+            return false
         }
+        // 已完成的 take 一定有音频可播、也迟早有字幕：用轻量 status 就能判定，不必等 segments。
+        if session.takes.contains(where: { if case .done = $0.status { true } else { false } }) {
+            return true
+        }
+        // 转写中的 partial 结果已在内存 segments 里（不需要 hydrate），有就显示。
+        return session.takes.contains { !$0.segments.isEmpty }
     }
 
     private enum ExportFormat { case srt, vtt, txt }

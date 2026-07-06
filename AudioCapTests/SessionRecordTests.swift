@@ -79,6 +79,7 @@ private func describe(_ status: TakeStatus) -> String {
     switch status {
     case .recording: return "recording"
     case .queued: return "queued"
+    case .extracting: return "extracting"
     case .uploading(let fraction): return "uploading(\(fraction))"
     case .transcribing(let done, let total): return "transcribing(\(done)/\(total))"
     case .done: return "done"

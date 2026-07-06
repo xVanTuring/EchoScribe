@@ -58,6 +58,19 @@ struct SettingsView: View {
                     Text("同时进行的离线转写任务数（拖入多个文件时按此并发）。后端 GPU 是串行的，这里主要控制同时上传/解码的文件数。默认 1。")
                         .font(.caption)
                 }
+
+                Section {
+                    Picker("处理方式", selection: $config.interruptedTaskPolicy) {
+                        ForEach(InterruptedTaskPolicy.allCases) { policy in
+                            Text(policy.title).tag(policy)
+                        }
+                    }
+                } header: {
+                    Text("中断任务恢复")
+                } footer: {
+                    Text("App 异常退出（崩溃/被杀）时卡在录制中或上传/转写中的任务，下次启动时按此策略处理。默认提示后一键恢复。")
+                        .font(.caption)
+                }
             }
             .formStyle(.grouped)
 

@@ -1,6 +1,11 @@
 {
   "sourceLanguage" : "zh-Hans",
   "strings" : {
+    "点击播放" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Tap to Play" } }
+      }
+    },
     "Allow" : {
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Allow" } },
@@ -531,6 +536,91 @@
     "在 Finder 中显示" : {
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Show in Finder" } }
+      }
+    },
+    "手动重试" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Manual Retry" } }
+      }
+    },
+    "自动恢复" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Auto-resume" } }
+      }
+    },
+    "提示后一键恢复" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Prompt to Resume All" } }
+      }
+    },
+    "处理方式" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Handling" } }
+      }
+    },
+    "中断任务恢复" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Interrupted Task Recovery" } }
+      }
+    },
+    "App 异常退出（崩溃/被杀）时卡在录制中或上传/转写中的任务，下次启动时按此策略处理。默认提示后一键恢复。" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Tasks stuck recording or uploading/transcribing when the app exits unexpectedly (crash or force quit) are handled this way on next launch. Defaults to prompting with a one-click resume." } }
+      }
+    },
+    "全部恢复" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Resume All" } }
+      }
+    },
+    "提取音频中…" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Extracting Audio…" } }
+      }
+    },
+    "提取音频中" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Extracting Audio" } }
+      }
+    },
+    "忽略" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Dismiss" } }
+      }
+    },
+    "有 " : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "" } }
+      }
+    },
+    " 个任务因上次异常退出未完成" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : " task(s) left unfinished after the last unexpected exit" } }
+      }
+    },
+    "在窗口中打开" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Open in Window" } }
+      }
+    },
+    "收回到这里" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Bring Back Here" } }
+      }
+    },
+    "隐藏悬浮字幕" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Hide Floating Subtitles" } }
+      }
+    },
+    "视频已弹出播放" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Video Popped Out" } }
+      }
+    },
+    "在独立窗口里继续播放，音频和字幕保持同步；关掉那个窗口会自动收回到这里。" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Playback continues in its own window, with audio and captions staying in sync. Closing that window brings it back here automatically." } }
       }
     }
   },

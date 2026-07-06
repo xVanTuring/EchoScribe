@@ -29,6 +29,28 @@ enum TranscriptionMode: String, CaseIterable, Identifiable, Codable, Hashable {
     }
 }
 
+/// 上次异常退出（崩溃/被杀）时卡在录制中或上传/转写中的 take，下次启动时如何处理。
+/// 这些 take 已经被 SessionStore.loadAll 标成 .failed(中断文案)，音频在磁盘上完好或部分完好，
+/// 可以直接靠 TakeTranscriptionRunner.retry 重新提交——区别只是要不要用户确认。
+enum InterruptedTaskPolicy: String, CaseIterable, Identifiable, Codable {
+    /// 保持现状：标成失败，用户在详情页逐条点「重试」。
+    case manual
+    /// 启动时静默把这些 take 全部重新提交。
+    case autoResume
+    /// 启动时弹出提示条，用户点「全部恢复」才重新提交。
+    case prompt
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .manual: String(localized: "手动重试")
+        case .autoResume: String(localized: "自动恢复")
+        case .prompt: String(localized: "提示后一键恢复")
+        }
+    }
+}
+
 /// ASR 服务端配置。实时与离线各有独立服务器地址，持久化到 UserDefaults。
 @Observable
 final class ASRConfig {
@@ -46,6 +68,8 @@ final class ASRConfig {
     /// 自赋值会再次走 setter→didSet 无限递归、爆栈崩溃。取值处（init 归一、Stepper 1...6、
     /// 消费方 max(1,)）已经保证下限，这里只负责持久化。
     var offlineConcurrency: Int { didSet { persist() } }
+    /// 上次异常退出留下的中断任务，下次启动时的处理策略；默认提示后一键恢复。
+    var interruptedTaskPolicy: InterruptedTaskPolicy { didSet { persist() } }
 
     private enum Keys {
         static let realtime    = "asr.realtimeBaseURL"
@@ -53,6 +77,7 @@ final class ASRConfig {
         static let apiKey      = "asr.apiKey"
         static let language    = "asr.language"
         static let concurrency = "asr.offlineConcurrency"
+        static let interruptedTaskPolicy = "asr.interruptedTaskPolicy"
     }
 
     private let defaults: UserDefaults
@@ -67,6 +92,7 @@ final class ASRConfig {
         language        = defaults.string(forKey: Keys.language) ?? ""
         let c = defaults.integer(forKey: Keys.concurrency)   // 缺省/非法时为 0 → 归一到 1
         offlineConcurrency = c > 0 ? c : 1
+        interruptedTaskPolicy = InterruptedTaskPolicy(rawValue: defaults.string(forKey: Keys.interruptedTaskPolicy) ?? "") ?? .prompt
     }
 
     private func persist() {
@@ -75,6 +101,7 @@ final class ASRConfig {
         defaults.set(apiKey,          forKey: Keys.apiKey)
         defaults.set(language,        forKey: Keys.language)
         defaults.set(offlineConcurrency, forKey: Keys.concurrency)
+        defaults.set(interruptedTaskPolicy.rawValue, forKey: Keys.interruptedTaskPolicy)
     }
 
     // MARK: - 派生 URL

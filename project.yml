@@ -10,6 +10,12 @@ options:
 settings:
   base:
     ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: "YES"
+packages:
+  # SQLite 持久层：session/take 元数据存 SQLite（快速列表加载，不解码 segments），
+  # 每个 session.json 保留为备份镜像。见 Transcript/SessionDatabase.swift。
+  GRDB:
+    url: https://github.com/groue/GRDB.swift
+    from: "7.0.0"
 targets:
   EchoScribe:
     type: application
@@ -30,6 +36,8 @@ targets:
     # 老 bug（FB8928032）。显式链接强制 dyld 提前绑定好。
     dependencies:
       - sdk: AVKit.framework
+      - package: GRDB
+        product: GRDB
     settings:
       base:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
