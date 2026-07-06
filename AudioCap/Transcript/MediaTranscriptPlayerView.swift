@@ -282,8 +282,10 @@ struct MediaTranscriptPlayerView: View {
         currentTime = 0
         activeSegmentID = nil
         subtitleModel.currentTime = 0
-        thumbnail = nil
-        videoAspect = nil
+        // 故意**不**清空 thumbnail / videoAspect：切换会话时若先清成 nil，视频区会瞬间缩成音频紧凑态
+        // （120pt）、封面变空白，等新缩略图加载好（~100ms）再弹回视频比例高度 —— 整个详情页高度重排
+        // 两次 = 肉眼可见的「整页闪一下」。保留上一个作为过渡，让 loadThumbnail 拿到新值后直接覆盖：
+        // 视频→视频（比例相同）切换高度基本不变，不再闪。
         refreshDetachedContentIfNeeded()
     }
 
