@@ -11,8 +11,21 @@ import OSLog
 final class TakeTranscriptionRunner {
 
     private let logger = Logger(subsystem: kAppSubsystem, category: "TakeTranscriptionRunner")
-    /// 离线转写后端（API 格式适配层）；只依赖 OfflineASRBackend 抽象。
-    private let backend: OfflineASRBackend
+    /// 测试注入的固定后端；正常运行为 nil，改由 `backend` 按当前 config.engine 现选。
+    private let injectedBackend: OfflineASRBackend?
+    private let config: ASRConfig?
+    private let urlSession: URLSession
+
+    /// 离线转写后端（API 格式适配层）；只依赖 OfflineASRBackend 抽象。按当前引擎（远程/本地）现选，
+    /// 所以用户在设置里切换引擎后，下一个任务就用新引擎，无需重建 runner。
+    private var backend: OfflineASRBackend {
+        if let injectedBackend { return injectedBackend }
+        guard let config else { return QwenASRBackend(config: ASRConfig(), session: urlSession) }
+        switch config.engine {
+        case .local:  return LocalASRBackend(config: config)
+        case .remote: return QwenASRBackend(config: config, session: urlSession)
+        }
+    }
 
     // MARK: - 并发调度（全部只在主线程访问）
 
@@ -37,21 +50,23 @@ final class TakeTranscriptionRunner {
     /// 不打真实的 ASR 服务。
     init(config: ASRConfig, session: URLSession? = nil) {
         self.maxConcurrent = max(1, config.offlineConcurrency)
-        let urlSession: URLSession
         if let session {
-            urlSession = session
+            self.urlSession = session
         } else {
             let cfg = URLSessionConfiguration.default
             cfg.timeoutIntervalForRequest = 300
             cfg.timeoutIntervalForResource = 600
-            urlSession = URLSession(configuration: cfg)
+            self.urlSession = URLSession(configuration: cfg)
         }
-        self.backend = QwenASRBackend(config: config, session: urlSession)
+        self.config = config
+        self.injectedBackend = nil
     }
 
     /// 测试注入用：直接给一个后端实现和并发数，不走真实网络。
     init(backend: OfflineASRBackend, concurrency: Int = 1) {
-        self.backend = backend
+        self.injectedBackend = backend
+        self.config = nil
+        self.urlSession = URLSession(configuration: .default)
         self.maxConcurrent = max(1, concurrency)
     }
 

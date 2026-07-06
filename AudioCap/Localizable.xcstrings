@@ -1,6 +1,106 @@
 {
   "sourceLanguage" : "zh-Hans",
   "strings" : {
+    "远程服务" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Remote" } }
+      }
+    },
+    "本地模型" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Local model" } }
+      }
+    },
+    "连自建 Qwen3-ASR 服务转写" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Transcribe via your self-hosted Qwen3-ASR service" } }
+      }
+    },
+    "进程内跑 Qwen3-ASR，无需后端（需先下载模型）" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Runs Qwen3-ASR in-process — no server (download the model first)" } }
+      }
+    },
+    "未设置本地模型目录，请在设置里选择已下载的模型文件夹。" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No local model folder set. Choose your downloaded model folder in Settings." } }
+      }
+    },
+    "本地模型加载失败：" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Failed to load local model: " } }
+      }
+    },
+    "无法解析音频数据" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Couldn't parse the audio data" } }
+      }
+    },
+    "引擎" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Engine" } }
+      }
+    },
+    "本地模型已配置" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Local model configured" } }
+      }
+    },
+    "尚未选择本地模型目录，请到设置里配置" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No local model folder selected — configure it in Settings" } }
+      }
+    },
+    "引擎（远程 / 本地）" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Engine (Remote / Local)" } }
+      }
+    },
+    "ASR 模型目录" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "ASR model folder" } }
+      }
+    },
+    "ASR 模型 ID" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "ASR model ID" } }
+      }
+    },
+    "对齐模型目录" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Aligner model folder" } }
+      }
+    },
+    "对齐模型 ID" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Aligner model ID" } }
+      }
+    },
+    "本地引擎在进程内跑 Qwen3-ASR（MLX/Metal），无需后端。先自行下载模型（0.6B 4bit 约 1.8G + 对齐模型），把每个模型的 config.json、*.safetensors、tokenizer 文件放进各自的文件夹，再在这里选择目录。模型 ID 决定 0.6B/1.7B 与量化位宽的识别，需与所下模型一致。" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The local engine runs Qwen3-ASR in-process (MLX/Metal), no server needed. First download the models yourself (0.6B 4-bit ≈ 1.8 GB plus the aligner model), put each model's config.json, *.safetensors and tokenizer files into its own folder, then choose the folders here. The model ID drives 0.6B/1.7B and quantization-bit detection, so it must match the model you downloaded." } }
+      }
+    },
+    "未选择" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Not selected" } }
+      }
+    },
+    "选择…" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Choose…" } }
+      }
+    },
+    "选择" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Choose" } }
+      }
+    },
+    "选择包含模型文件（config.json、*.safetensors、tokenizer）的文件夹" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Choose the folder containing the model files (config.json, *.safetensors, tokenizer)" } }
+      }
+    },
     "字幕" : {
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Captions" } }

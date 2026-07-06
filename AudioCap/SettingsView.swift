@@ -49,6 +49,35 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Picker("引擎", selection: $config.engine) {
+                        ForEach(ASREngineKind.allCases) { kind in
+                            Text(kind.title).tag(kind)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+
+                    if config.engine == .local {
+                        modelFolderRow(title: "ASR 模型目录", path: config.localASRModelPath, isAligner: false)
+                        LabeledContent("ASR 模型 ID") {
+                            TextField(ASRConfig.defaultLocalASRModelID, text: $config.localASRModelID)
+                                .textFieldStyle(.roundedBorder)
+                                .autocorrectionDisabled()
+                        }
+                        modelFolderRow(title: "对齐模型目录", path: config.localAlignerModelPath, isAligner: true)
+                        LabeledContent("对齐模型 ID") {
+                            TextField(ASRConfig.defaultLocalAlignerModelID, text: $config.localAlignerModelID)
+                                .textFieldStyle(.roundedBorder)
+                                .autocorrectionDisabled()
+                        }
+                    }
+                } header: {
+                    Text("引擎（远程 / 本地）")
+                } footer: {
+                    Text("本地引擎在进程内跑 Qwen3-ASR（MLX/Metal），无需后端。先自行下载模型（0.6B 4bit 约 1.8G + 对齐模型），把每个模型的 config.json、*.safetensors、tokenizer 文件放进各自的文件夹，再在这里选择目录。模型 ID 决定 0.6B/1.7B 与量化位宽的识别，需与所下模型一致。")
+                        .font(.caption)
+                }
+
+                Section {
                     Stepper(value: $config.offlineConcurrency, in: 1...6) {
                         LabeledContent("离线并发数", value: "\(config.offlineConcurrency)")
                     }
@@ -82,6 +111,33 @@ struct SettingsView: View {
             }
             .padding(12)
         }
-        .frame(width: 520, height: 440)
+        .frame(width: 520, height: 560)
+    }
+
+    /// 模型目录一行：显示已选路径（未选提示），右侧「选择…」按钮开文件夹选择器。
+    private func modelFolderRow(title: LocalizedStringKey, path: String, isAligner: Bool) -> some View {
+        LabeledContent(title) {
+            HStack {
+                Text(path.isEmpty ? String(localized: "未选择") : path)
+                    .font(.caption)
+                    .foregroundStyle(path.isEmpty ? .secondary : .primary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Spacer()
+                Button("选择…") { pickFolder(isAligner: isAligner) }
+            }
+        }
+    }
+
+    private func pickFolder(isAligner: Bool) {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.prompt = String(localized: "选择")
+        panel.message = String(localized: "选择包含模型文件（config.json、*.safetensors、tokenizer）的文件夹")
+        if panel.runModal() == .OK, let url = panel.url {
+            config.setLocalModelDirectory(url, isAligner: isAligner)
+        }
     }
 }

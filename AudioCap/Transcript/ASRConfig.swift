@@ -29,6 +29,38 @@ enum TranscriptionMode: String, CaseIterable, Identifiable, Codable, Hashable {
     }
 }
 
+/// ASR 引擎：远程 HTTP 服务，或进程内本地原生模型（MLX）。与转录模式（实时/离线）正交——
+/// 两种模式都可以走远程或本地。「本地/远程两套方案」。
+enum ASREngineKind: String, CaseIterable, Identifiable, Codable {
+    /// 远程 Qwen3-ASR HTTP 服务（`QwenASRBackend` / `QwenStreamingClient`）。
+    case remote
+    /// 本地原生 MLX 引擎（`LocalASRBackend` / `LocalStreamingClient`，进程内跑，无需后端）。
+    case local
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .remote: return String(localized: "远程服务")
+        case .local:  return String(localized: "本地模型")
+        }
+    }
+
+    var subtitle: String {
+        switch self {
+        case .remote: return String(localized: "连自建 Qwen3-ASR 服务转写")
+        case .local:  return String(localized: "进程内跑 Qwen3-ASR，无需后端（需先下载模型）")
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .remote: return "network"
+        case .local:  return "cpu"
+        }
+    }
+}
+
 /// 上次异常退出（崩溃/被杀）时卡在录制中或上传/转写中的 take，下次启动时如何处理。
 /// 这些 take 已经被 SessionStore.loadAll 标成 .failed(中断文案)，音频在磁盘上完好或部分完好，
 /// 可以直接靠 TakeTranscriptionRunner.retry 重新提交——区别只是要不要用户确认。
@@ -71,6 +103,24 @@ final class ASRConfig {
     /// 上次异常退出留下的中断任务，下次启动时的处理策略；默认提示后一键恢复。
     var interruptedTaskPolicy: InterruptedTaskPolicy { didSet { persist() } }
 
+    // MARK: - 引擎（远程 / 本地）
+
+    /// 当前引擎：远程 HTTP 服务，或本地原生 MLX 模型。默认远程（保持老用户行为不变）。
+    var engine: ASREngineKind { didSet { persist() } }
+    /// 本地 ASR 模型的 HuggingFace 风格 id（决定 0.6B/1.7B 与量化位宽的自动识别）。
+    var localASRModelID: String { didSet { persist() } }
+    /// 本地对齐模型（ForcedAligner）的 id。
+    var localAlignerModelID: String { didSet { persist() } }
+    /// 本地 ASR 模型目录的安全书签（沙盒下跨启动可读），用户在设置里选文件夹时写入。
+    var localASRModelBookmark: Data? { didSet { persist() } }
+    /// 本地对齐模型目录的安全书签。
+    var localAlignerModelBookmark: Data? { didSet { persist() } }
+    /// 仅供 UI 显示的目录路径（真正的读权限走书签）；跟书签一起更新。
+    var localASRModelPath: String { didSet { persist() } }
+    var localAlignerModelPath: String { didSet { persist() } }
+    /// 本地转写句子级切分的单句最大字符数（超长句在次级标点再切一层）；0 = 不限长。
+    var localMaxSentenceChars: Int { didSet { persist() } }
+
     private enum Keys {
         static let realtime    = "asr.realtimeBaseURL"
         static let offline     = "asr.offlineBaseURL"
@@ -78,7 +128,19 @@ final class ASRConfig {
         static let language    = "asr.language"
         static let concurrency = "asr.offlineConcurrency"
         static let interruptedTaskPolicy = "asr.interruptedTaskPolicy"
+        static let engine              = "asr.engine"
+        static let localASRModelID     = "asr.local.asrModelID"
+        static let localAlignerModelID = "asr.local.alignerModelID"
+        static let localASRBookmark    = "asr.local.asrBookmark"
+        static let localAlignerBookmark = "asr.local.alignerBookmark"
+        static let localASRPath        = "asr.local.asrPath"
+        static let localAlignerPath    = "asr.local.alignerPath"
+        static let localMaxSentenceChars = "asr.local.maxSentenceChars"
     }
+
+    /// 本地模型 id 默认值：已下载好对应目录后开箱可用的 0.6B 4bit。
+    static let defaultLocalASRModelID = "aufklarer/Qwen3-ASR-0.6B-MLX-4bit"
+    static let defaultLocalAlignerModelID = "aufklarer/Qwen3-ForcedAligner-0.6B-4bit"
 
     private let defaults: UserDefaults
 
@@ -93,6 +155,14 @@ final class ASRConfig {
         let c = defaults.integer(forKey: Keys.concurrency)   // 缺省/非法时为 0 → 归一到 1
         offlineConcurrency = c > 0 ? c : 1
         interruptedTaskPolicy = InterruptedTaskPolicy(rawValue: defaults.string(forKey: Keys.interruptedTaskPolicy) ?? "") ?? .prompt
+        engine = ASREngineKind(rawValue: defaults.string(forKey: Keys.engine) ?? "") ?? .remote
+        localASRModelID = defaults.string(forKey: Keys.localASRModelID) ?? Self.defaultLocalASRModelID
+        localAlignerModelID = defaults.string(forKey: Keys.localAlignerModelID) ?? Self.defaultLocalAlignerModelID
+        localASRModelBookmark = defaults.data(forKey: Keys.localASRBookmark)
+        localAlignerModelBookmark = defaults.data(forKey: Keys.localAlignerBookmark)
+        localASRModelPath = defaults.string(forKey: Keys.localASRPath) ?? ""
+        localAlignerModelPath = defaults.string(forKey: Keys.localAlignerPath) ?? ""
+        localMaxSentenceChars = defaults.integer(forKey: Keys.localMaxSentenceChars)  // 缺省 0 = 不限长
     }
 
     private func persist() {
@@ -102,6 +172,14 @@ final class ASRConfig {
         defaults.set(language,        forKey: Keys.language)
         defaults.set(offlineConcurrency, forKey: Keys.concurrency)
         defaults.set(interruptedTaskPolicy.rawValue, forKey: Keys.interruptedTaskPolicy)
+        defaults.set(engine.rawValue, forKey: Keys.engine)
+        defaults.set(localASRModelID, forKey: Keys.localASRModelID)
+        defaults.set(localAlignerModelID, forKey: Keys.localAlignerModelID)
+        defaults.set(localASRModelBookmark, forKey: Keys.localASRBookmark)
+        defaults.set(localAlignerModelBookmark, forKey: Keys.localAlignerBookmark)
+        defaults.set(localASRModelPath, forKey: Keys.localASRPath)
+        defaults.set(localAlignerModelPath, forKey: Keys.localAlignerPath)
+        defaults.set(localMaxSentenceChars, forKey: Keys.localMaxSentenceChars)
     }
 
     // MARK: - 派生 URL

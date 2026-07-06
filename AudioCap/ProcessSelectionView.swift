@@ -184,7 +184,15 @@ struct ProcessSelectionView: View {
 
         // 实时模式才需要低延迟预览客户端；离线模式不再需要任何 AudioSink，
         // 音频全靠 onSessionAudio 走 session 落盘 + 事后分片转写。
-        realtime = mode == .realtime ? QwenStreamingClient(config: config) : nil
+        // 本地引擎注入 LocalStreamingBackend（进程内跑），远程用默认的 HTTP 流式后端；两者共用同一个
+        // QwenStreamingClient，实时 UI / 草稿时间轴 / 悬浮字幕全复用。
+        if mode == .realtime {
+            realtime = config.engine == .local
+                ? QwenStreamingClient(backend: LocalStreamingBackend(config: config))
+                : QwenStreamingClient(config: config)
+        } else {
+            realtime = nil
+        }
 
         sessionController = SessionRecordingController(mode: mode, processName: process.name, store: store, runner: runner, realtimeClient: realtime)
 

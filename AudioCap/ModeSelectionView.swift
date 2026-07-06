@@ -1,9 +1,9 @@
 import SwiftUI
 
-/// 启动后的模式选择页：实时转录 / 离线转录。
+/// 启动后的模式选择页：实时转录 / 离线转录，并选引擎（远程服务 / 本地模型）。
 @MainActor
 struct ModeSelectionView: View {
-    let config: ASRConfig
+    @Bindable var config: ASRConfig
     let onSelect: (TranscriptionMode) -> Void
 
     var body: some View {
@@ -19,6 +19,16 @@ struct ModeSelectionView: View {
                     .foregroundStyle(.secondary)
             }
 
+            // 引擎：远程 HTTP 服务，或进程内本地原生模型。与下面的模式（实时/离线）正交。
+            Picker("引擎", selection: $config.engine) {
+                ForEach(ASREngineKind.allCases) { kind in
+                    Text(kind.title).tag(kind)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .frame(maxWidth: 320)
+
             HStack(spacing: 16) {
                 ForEach(TranscriptionMode.allCases) { mode in
                     Button { onSelect(mode) } label: {
@@ -28,14 +38,28 @@ struct ModeSelectionView: View {
                 }
             }
 
-            // 服务器地址一栏（只读展示）；改地址走右上角齿轮，不再单独放一个设置按钮，
-            // 免得跟面板顶部的齿轮重复。
-            VStack(spacing: 2) {
-                Text("实时：") + Text(config.realtimeBaseURL)
-                Text("离线：") + Text(config.offlineBaseURL)
+            // 底部只读信息：远程显示服务器地址；本地显示模型配置状态。改配置走右上角齿轮。
+            Group {
+                switch config.engine {
+                case .remote:
+                    VStack(spacing: 2) {
+                        Text("实时：") + Text(config.realtimeBaseURL)
+                        Text("离线：") + Text(config.offlineBaseURL)
+                    }
+                    .font(.caption.monospaced())
+                    .foregroundStyle(.tertiary)
+                case .local:
+                    if config.localModelsConfigured {
+                        Label("本地模型已配置", systemImage: "checkmark.circle")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Label("尚未选择本地模型目录，请到设置里配置", systemImage: "exclamationmark.triangle")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                    }
+                }
             }
-            .font(.caption.monospaced())
-            .foregroundStyle(.tertiary)
         }
         .padding(40)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

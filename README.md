@@ -38,6 +38,39 @@ xcodebuild -project AudioCap.xcodeproj -scheme AudioCap -configuration Debug \
 两个地址**各自独立配置**（存 UserDefaults），因为流式与离线是两套不能同时跑的部署，
 可能在不同主机/端口。局域网直连示例：`http://192.168.31.91:8000`。
 
+## 本地原生引擎（无需后端 · Apple Silicon）
+
+除了连远程 Qwen3-ASR 服务，还可以在**进程内直接跑** Qwen3-ASR（[speech-swift](https://github.com/soniqo/speech-swift) + MLX/Metal），完全离线、不依赖任何 HTTP 后端。实时/离线两种模式都支持本地引擎——即「本地 / 远程两套方案」，在设置或选择页的「引擎」处切换。
+
+> **内存要求：推荐 24GB 以上。** ASR（4bit）+ 对齐模型（fp16）同时常驻，加上推理工作集，实测 **18GB 会吃紧 / OOM，48GB 流畅**。只用远程模式不受此限制。
+
+**仅 Apple Silicon 可用**（MLX 依赖 Metal GPU；工程已排除 x86_64）。
+
+### 准备模型（手动下载，指定目录）
+
+从 ModelScope 各下到一个独立文件夹（HF 被墙时用这个）：
+
+```bash
+pip install modelscope
+modelscope download --model aufklarer/Qwen3-ASR-0.6B-MLX-4bit \
+  --local_dir ~/models/Qwen3-ASR-0.6B-MLX-4bit
+modelscope download --model aufklarer/Qwen3-ForcedAligner-0.6B-4bit \
+  --local_dir ~/models/Qwen3-ForcedAligner-0.6B-4bit
+```
+
+每个文件夹里应是**平铺**的 `config.json` + `*.safetensors` + tokenizer 文件（合计约 1.7GB）。
+
+### 使用
+
+设置 → 引擎切「本地模型」→ 分别选上面两个目录（模型 ID 保持默认即可，仅用于识别 0.6B/量化位宽，**不联网**）。之后实时/离线照常使用。首次转写会加载 ~1.7GB 权重进内存，有一次性加载耗时。离线是高精度路径（词级对齐 + 句子级时间戳，`SentenceGrouper` 与远程服务端分句一致）；实时是「尾窗近似」有一定延迟，要精确结果用历史里的「离线高精度重转」。
+
+### 构建前置（加了本地引擎后）
+
+- 最低系统 **macOS 15.0**（speech-swift 的 SwiftPM 平台底线）。
+- 需要 **Metal Toolchain**：`xcodebuild -downloadComponent MetalToolchain`（MLX 要编 Metal shader）。
+- 命令行构建/测试要加 `-skipPackagePluginValidation EXCLUDED_ARCHS=x86_64`（MLX 带 SwiftPM 插件；且 SpeechVAD 在 x86_64 下编不过）。Xcode GUI 里首次构建点一次插件「Trust & Enable」。
+- **本地引擎务必用 Release 构建**——Debug 下 MLX 慢一个数量级、也更吃内存。
+
 ## 关键实现
 
 - `ASRConfig` — 服务器地址/模型名/APIKey/语言，持久化 + 派生 URL。

@@ -19,6 +19,15 @@ The project is generated with **XcodeGen** from `project.yml`; the `.xcodeproj` 
 
 ## Commands
 
+> **首次构建前置（自从加了本地原生引擎 `speech-swift`/MLX-Swift）：**
+> 1. **最低系统提到 macOS 15.0**（`speech-swift` 的 `Package.swift` 平台底线，SwiftPM 链接期强制）。
+> 2. **需要 Metal Toolchain**：MLX-Swift 从源码编译 Metal shader。缺了会报
+>    `cannot execute tool 'metal' due to missing Metal Toolchain`。装一次即可：
+>    `xcodebuild -downloadComponent MetalToolchain`（约 688MB）。
+> 3. **命令行构建/测试要加 `-skipPackagePluginValidation`**：MLX-Swift 带 SwiftPM 插件
+>    （CudaBuild），非交互式 `xcodebuild` 会卡在插件校验（`Validate plug-in "CudaBuild"`）。
+>    Xcode GUI 里首次构建点一次「Trust & Enable」即可，命令行则加这个 flag。
+
 ```bash
 # Regenerate the Xcode project after adding/removing .swift files (glob-based sources, no manual pbxproj edits needed)
 xcodegen generate
