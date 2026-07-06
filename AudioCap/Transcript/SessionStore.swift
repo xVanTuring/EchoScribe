@@ -41,7 +41,7 @@ final class SessionStore {
             self.db = try SessionDatabase(fileURL: sessionsRoot.appendingPathComponent(Self.databaseFileName))
         } catch {
             self.db = nil
-            logger.error("打开 SQLite 失败，退化为纯内存态：\(error, privacy: .public)")
+            logger.error("Failed to open SQLite, falling back to in-memory only: \(error, privacy: .public)")
         }
     }
 
@@ -198,9 +198,9 @@ final class SessionStore {
                   let record = try? JSONDecoder.audioCap.decode(SessionRecord.self, from: data) else { continue }
             do {
                 try db.importIfAbsent(record)
-                logger.info("从 JSON 补录未入库的会话：\(record.id, privacy: .public)")
+                logger.info("Backfilling from JSON a session missing from the DB: \(record.id, privacy: .public)")
             } catch {
-                logger.error("补录会话失败 \(name, privacy: .public): \(error, privacy: .public)")
+                logger.error("Failed to backfill session \(name, privacy: .public): \(error, privacy: .public)")
             }
         }
     }
@@ -216,7 +216,7 @@ final class SessionStore {
             try fm.createDirectory(at: directory(for: id), withIntermediateDirectories: true)
             try data.write(to: directory(for: id).appendingPathComponent(Self.sessionFileName), options: .atomic)
         } catch {
-            logger.error("写 session.json 备份镜像失败 \(id, privacy: .public): \(error, privacy: .public)")
+            logger.error("Failed to write session.json backup mirror \(id, privacy: .public): \(error, privacy: .public)")
         }
     }
 

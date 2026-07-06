@@ -14,7 +14,7 @@ struct TranscriptView: View {
             }
 
             if client.currentText.isEmpty {
-                Text(client.isConnected ? "Listening…" : "准备中…")
+                Text(client.isConnected ? "Listening…" : "Preparing…")
                     .foregroundStyle(.secondary)
             } else {
                 ScrollView {
@@ -41,7 +41,7 @@ struct TranscriptView: View {
             HStack {
                 Image(systemName: client.isConnected ? "waveform.circle.fill" : "waveform.circle")
                     .foregroundStyle(client.isConnected ? .green : .secondary)
-                Text("实时转写")
+                Text("Live Transcript")
                     .font(.headline)
             }
         }

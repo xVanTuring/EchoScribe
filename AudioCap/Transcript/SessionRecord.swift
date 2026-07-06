@@ -32,8 +32,8 @@ enum TakeStatus: Codable, Hashable {
     /// 单独抽出来是因为「中断可自动重跑」需要跟其他原因的失败（网络错误、服务端拒绝等）区分开，
     /// 而 TakeStatus 本身没有为这个区分单开一个 case（不想再牵一遍两处穷举 switch，见
     /// SessionDetailView.takeRow / SessionListView.SessionRow.statusBadge）。
-    static let recordingInterruptedMessage = String(localized: "录制中断，请重试")
-    static let transcriptionInterruptedMessage = String(localized: "转写中断，请重试")
+    static let recordingInterruptedMessage = String(localized: "Recording was interrupted, please try again")
+    static let transcriptionInterruptedMessage = String(localized: "Transcription was interrupted, please try again")
 }
 
 /// 一次 Start→Stop 录制 / 一次文件导入，对应磁盘上一份单独的音频文件。

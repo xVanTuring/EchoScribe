@@ -11,7 +11,7 @@ enum MediaFileTranscriber {
         let duration = try await asset.load(.duration).seconds
 
         guard let track = try await asset.loadTracks(withMediaType: .audio).first else {
-            throw String(localized: "文件不包含可用的音频轨道")
+            throw String(localized: "The file contains no usable audio track")
         }
 
         let reader = try AVAssetReader(asset: asset)
@@ -25,11 +25,11 @@ enum MediaFileTranscriber {
             AVLinearPCMIsNonInterleaved: false
         ]
         let output = AVAssetReaderTrackOutput(track: track, outputSettings: outputSettings)
-        guard reader.canAdd(output) else { throw String(localized: "无法读取音频轨道") }
+        guard reader.canAdd(output) else { throw String(localized: "Unable to read the audio track") }
         reader.add(output)
 
         guard reader.startReading() else {
-            throw reader.error?.localizedDescription ?? String(localized: "读取音频失败")
+            throw reader.error?.localizedDescription ?? String(localized: "Failed to read audio")
         }
 
         var pcm = Data()
@@ -44,7 +44,7 @@ enum MediaFileTranscriber {
         }
 
         if reader.status == .failed {
-            throw reader.error?.localizedDescription ?? String(localized: "读取音频失败")
+            throw reader.error?.localizedDescription ?? String(localized: "Failed to read audio")
         }
 
         return (pcm, duration)

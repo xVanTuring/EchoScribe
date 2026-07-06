@@ -147,7 +147,7 @@ struct PlaybackSubtitleView: View {
     private var attributedTranscript: AttributedString {
         let s = model.accumulatedText
         if s.isEmpty {
-            var placeholder = AttributedString("等待播放…")
+            var placeholder = AttributedString(localized: "Waiting to play…")
             placeholder.foregroundColor = .white.opacity(0.5)
             return placeholder
         }

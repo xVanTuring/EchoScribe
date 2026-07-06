@@ -98,7 +98,7 @@ struct MediaTranscriptPlayerView: View {
                     toggleDetached()
                 } label: {
                     Label(
-                        isDetached ? "收回到这里" : "在窗口中打开",
+                        isDetached ? "Bring Back Here" : "Open in Window",
                         systemImage: isDetached ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right"
                     )
                 }
@@ -108,7 +108,7 @@ struct MediaTranscriptPlayerView: View {
                     toggleSubtitlePanel()
                 } label: {
                     Label(
-                        isSubtitlePanelVisible ? "隐藏悬浮字幕" : "悬浮字幕",
+                        isSubtitlePanelVisible ? "Hide Floating Subtitles" : "Floating Subtitles",
                         systemImage: isSubtitlePanelVisible ? "text.bubble.fill" : "text.bubble"
                     )
                 }
@@ -140,11 +140,11 @@ struct MediaTranscriptPlayerView: View {
         Group {
             if isDetached {
                 ContentUnavailableView {
-                    Label("视频已弹出播放", systemImage: "rectangle.on.rectangle")
+                    Label("Video Popped Out", systemImage: "rectangle.on.rectangle")
                 } description: {
-                    Text("在独立窗口里继续播放，音频和字幕保持同步；关掉那个窗口会自动收回到这里。")
+                    Text("Playback continues in its own window, with audio and captions staying in sync. Closing that window brings it back here automatically.")
                 } actions: {
-                    Button("收回到这里") { closeDetachedWindow() }
+                    Button("Bring Back Here") { closeDetachedWindow() }
                 }
             } else if isActivated {
                 ZStack(alignment: .bottom) {
@@ -389,7 +389,7 @@ struct MediaTranscriptPlayerView: View {
     private static func makeCompositionItem(urls: [URL]) async throws -> AVPlayerItem {
         let composition = AVMutableComposition()
         guard let track = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else {
-            throw "无法创建拼接音轨"
+            throw "Failed to create the merged audio track"
         }
 
         var cursor = CMTime.zero
@@ -469,7 +469,7 @@ private struct SystemVideoPlayer: NSViewRepresentable {
     final class Coordinator: NSObject {
         var captionOptions: VideoCaptionOptions
         let menu = NSMenu()
-        private let captionItem = NSMenuItem(title: String(localized: "字幕"), action: nil, keyEquivalent: "")
+        private let captionItem = NSMenuItem(title: String(localized: "Captions"), action: nil, keyEquivalent: "")
 
         init(captionOptions: VideoCaptionOptions) {
             self.captionOptions = captionOptions

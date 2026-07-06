@@ -1,748 +1,1456 @@
 {
-  "sourceLanguage" : "zh-Hans",
-  "strings" : {
-    "远程服务" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Remote" } }
-      }
-    },
-    "本地模型" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Local model" } }
-      }
-    },
-    "连自建 Qwen3-ASR 服务转写" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Transcribe via your self-hosted Qwen3-ASR service" } }
-      }
-    },
-    "进程内跑 Qwen3-ASR，无需后端（需先下载模型）" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Runs Qwen3-ASR in-process — no server (download the model first)" } }
-      }
-    },
-    "未设置本地模型目录，请在设置里选择已下载的模型文件夹。" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "No local model folder set. Choose your downloaded model folder in Settings." } }
-      }
-    },
-    "本地模型加载失败：" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Failed to load local model: " } }
-      }
-    },
-    "无法解析音频数据" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Couldn't parse the audio data" } }
-      }
-    },
-    "引擎" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Engine" } }
-      }
-    },
-    "本地模型已配置" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Local model configured" } }
-      }
-    },
-    "尚未选择本地模型目录，请到设置里配置" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "No local model folder selected — configure it in Settings" } }
-      }
-    },
-    "引擎（远程 / 本地）" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Engine (Remote / Local)" } }
-      }
-    },
-    "ASR 模型目录" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "ASR model folder" } }
-      }
-    },
-    "ASR 模型 ID" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "ASR model ID" } }
-      }
-    },
-    "对齐模型目录" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Aligner model folder" } }
-      }
-    },
-    "对齐模型 ID" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Aligner model ID" } }
-      }
-    },
-    "本地引擎在进程内跑 Qwen3-ASR（MLX/Metal），无需后端。先自行下载模型（0.6B 4bit 约 1.8G + 对齐模型），把每个模型的 config.json、*.safetensors、tokenizer 文件放进各自的文件夹，再在这里选择目录。模型 ID 决定 0.6B/1.7B 与量化位宽的识别，需与所下模型一致。" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "The local engine runs Qwen3-ASR in-process (MLX/Metal), no server needed. First download the models yourself (0.6B 4-bit ≈ 1.8 GB plus the aligner model), put each model's config.json, *.safetensors and tokenizer files into its own folder, then choose the folders here. The model ID drives 0.6B/1.7B and quantization-bit detection, so it must match the model you downloaded." } }
-      }
-    },
-    "未选择" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Not selected" } }
-      }
-    },
-    "选择…" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Choose…" } }
-      }
-    },
-    "选择" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Choose" } }
-      }
-    },
-    "选择包含模型文件（config.json、*.safetensors、tokenizer）的文件夹" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Choose the folder containing the model files (config.json, *.safetensors, tokenizer)" } }
-      }
-    },
-    "字幕" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Captions" } }
-      }
-    },
-    "显示字幕" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Show Captions" } }
-      }
-    },
-    "隐藏字幕" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Hide Captions" } }
-      }
-    },
-    "开关视频画面上叠加的字幕（不影响下方的分段列表和悬浮字幕）" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Toggle captions burned onto the video (doesn't affect the segment list or floating subtitles below)." } }
-      }
-    },
-    "点击播放" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Tap to Play" } }
-      }
-    },
-    "Allow" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Allow" } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "允许" } }
-      }
-    },
-    "Always on Top" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Always on Top" } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "置顶显示" } }
-      }
-    },
-    "Apps" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Apps" } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "应用" } }
-      }
-    },
-    "Audio Recording Permission Required" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Audio Recording Permission Required" } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "需要录制音频权限" } }
-      }
-    },
-    "Listening..." : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Listening..." } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "正在聆听…" } }
-      }
-    },
-    "Listening…" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Listening…" } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "正在聆听…" } }
-      }
-    },
-    "Open System Settings" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Open System Settings" } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "打开系统设置" } }
-      }
-    },
-    "Options" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Options" } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "选项" } }
-      }
-    },
-    "Please Allow Audio Recording" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Please Allow Audio Recording" } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "请允许录制音频" } }
-      }
-    },
-    "Process" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Process" } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "进程" } }
-      }
-    },
-    "Processes" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Processes" } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "进程" } }
-      }
-    },
-    "Ready to Record from " : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Ready to Record from " } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "准备录制 " } }
-      }
-    },
-    "Recording from " : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Recording from " } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "正在录制 " } }
-      }
-    },
-    "Select…" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Select…" } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "选择…" } }
-      }
-    },
-    "Source" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Source" } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "来源" } }
-      }
-    },
-    "Start" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Start" } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "开始" } }
-      }
-    },
-    "Stop" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Stop" } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "停止" } }
-      }
-    },
-    "上传中" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Uploading" } }
-      }
-    },
-    "上传中 " : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Uploading " } }
-      }
-    },
-    "从左侧选择会话查看详情，或点 ＋ 新建" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Select a session on the left to view its details, or tap + to start a new one" } }
-      }
-    },
-    "会话不存在" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Session not found" } }
-      }
-    },
-    "任务已完成但未返回结果" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Task completed but returned no result" } }
-      }
-    },
-    "同时保存音频文件" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Also Save Audio File" } }
-      }
-    },
-    "地址" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Address" } }
-      }
-    },
-    "导出" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Export" } }
-      }
-    },
-    "导出 SRT 字幕…" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Export SRT Subtitles…" } }
-      }
-    },
-    "导出 VTT 字幕…" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Export VTT Subtitles…" } }
-      }
-    },
-    "导出失败：" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Export failed: " } }
-      }
-    },
-    "导出纯文本…" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Export Plain Text…" } }
-      }
-    },
-    "导入失败，请重试" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Import failed, please try again" } }
-      }
-    },
-    "导入文件转写" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Import File to Transcribe" } }
-      }
-    },
-    "实时：" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Live: " } }
-      }
-    },
-    "实时服务地址无效" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Invalid realtime service address" } }
-      }
-    },
-    "实时服务地址无效：" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Invalid realtime service address: " } }
-      }
-    },
-    "实时字幕的时间轴是按录制时间估的草稿；离线重转会用服务端的句子级时间戳覆盖它，更准。" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "The live captions' timeline is a draft estimated from recording time. Offline re-transcription replaces it with the server's sentence-level timestamps for higher accuracy." } }
-      }
-    },
-    "实时转录" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Live Transcription" } }
-      }
-    },
-    "实时转录服务" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Live Transcription Service" } }
-      }
-    },
-    "实时转写" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Live Transcript" } }
-      }
-    },
-    "录制中" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Recording" } }
-      }
-    },
-    "录制中…" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Recording…" } }
-      }
-    },
-    "录制中断，请重试" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Recording was interrupted, please try again" } }
-      }
-    },
-    "接入 Qwen3-ASR 服务" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Powered by Qwen3-ASR" } }
-      }
-    },
-    "排队中" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Queued" } }
-      }
-    },
-    "排队中…" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Queued…" } }
-      }
-    },
-    "文件不包含可用的音频轨道" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "The file contains no usable audio track" } }
-      }
-    },
-    "无 HTTP 响应" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "No HTTP response" } }
-      }
-    },
-    "无法读取该文件" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Unable to read this file" } }
-      }
-    },
-    "无法读取音频轨道" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Unable to read the audio track" } }
-      }
-    },
-    "服务器设置" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Server Settings" } }
-      }
-    },
-    "服务端：" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Server: " } }
-      }
-    },
-    "未知错误" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Unknown error" } }
-      }
-    },
-    "未能开始录音" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Failed to start recording" } }
-      }
-    },
-    "没有录到音频" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "No audio was recorded" } }
-      }
-    },
-    "点右上角 ＋，或把音视频文件拖进来" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Tap the + in the top right, or drop an audio/video file here" } }
-      }
-    },
-    "留空 = 不鉴权" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Leave blank = no auth" } }
-      }
-    },
-    "留空 = 自动检测（如 Chinese / English）" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Leave blank = auto-detect (e.g. Chinese / English)" } }
-      }
-    },
-    "转写中" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Transcribing" } }
-      }
-    },
-    "转写中 " : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Transcribing " } }
-      }
-    },
-    "转写中…" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Transcribing…" } }
-      }
-    },
-    "转写中断，请重试" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Transcription was interrupted, please try again" } }
-      }
-    },
-    "转写失败：" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Transcription failed: " } }
-      }
-    },
-    "选择一个会话" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Select a Session" } }
-      }
-    },
-    "选择一个视频或音频文件，自动提取音轨并按时间轴切片转写。" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Choose a video or audio file — its audio track is extracted automatically and transcribed in timestamped segments." } }
-      }
-    },
-    "选择音频/视频文件…" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Choose Audio/Video File…" } }
-      }
-    },
-    "选择转录模式" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Choose Transcription Mode" } }
-      }
-    },
-    "重试" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Retry" } }
-      }
-    },
-    "音频落盘失败" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Failed to save audio to disk" } }
-      }
-    },
-    "离线：" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Offline: " } }
-      }
-    },
-    "离线并发" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Offline Concurrency" } }
-      }
-    },
-    "离线并发数" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Offline Concurrency" } }
-      }
-    },
-    "离线服务地址无效：" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Invalid offline service address: " } }
-      }
-    },
-    "离线转录" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Offline Transcription" } }
-      }
-    },
-    "离线转录服务" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Offline Transcription Service" } }
-      }
-    },
-    "读取音频失败" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Failed to read audio" } }
-      }
-    },
-    "还没有会话" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "No Sessions Yet" } }
-      }
-    },
-    "通用" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "General" } }
-      }
-    },
-    "连接实时服务失败：" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Failed to connect to the realtime service: " } }
-      }
-    },
-    "采集运行中的 App" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Capture a Running App" } }
-      }
-    },
-    "音频来源" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Audio Source" } }
-      }
-    },
-    "导入音频/视频文件" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Import Audio/Video File" } }
-      }
-    },
-    "发送音频失败：" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Failed to send audio: " } }
-      }
-    },
-    "/v1/audio/transcriptions/async 响应异常（缺少 task_id）" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Unexpected response from /v1/audio/transcriptions/async (missing task_id)" } }
-      }
-    },
-    "/v1/tasks 响应异常" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Unexpected response from /v1/tasks" } }
-      }
-    },
-    "边播边出字幕，低延迟流式（qwen-asr-demo-streaming）" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Captions as you go — low-latency streaming (qwen-asr-demo-streaming)" } }
-      }
-    },
-    "录完整段再上传，精度更高（vLLM OpenAI 接口）" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Upload the full recording afterward — higher accuracy (vLLM OpenAI-compatible API)" } }
-      }
-    },
-    "删除" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Delete" } }
-      }
-    },
-    "新建" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "New" } }
-      }
-    },
-    "新建录制或导入文件" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "New recording or file import" } }
-      }
-    },
-    "设置" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Settings" } }
-      }
-    },
-    "听记" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "EchoScribe" } }
-      }
-    },
-    "失败" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Failed" } }
-      }
-    },
-    "悬浮字幕" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Floating Subtitles" } }
-      }
-    },
-    "切换模式" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Switch Mode" } }
-      }
-    },
-    "关闭" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Close" } }
-      }
-    },
-    "语言" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Language" } }
-      }
-    },
-    "完成" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Done" } }
-      }
-    },
-    "同时进行的离线转写任务数（拖入多个文件时按此并发）。后端 GPU 是串行的，这里主要控制同时上传/解码的文件数。默认 1。" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Number of offline transcription jobs running at once (applies when you drop multiple files). The backend GPU processes serially — this mainly controls how many files upload/decode concurrently. Default 1." } }
-      }
-    },
-    "整段转写，调用 /v1/audio/transcriptions，返回句子级时间戳。与实时是同一组合服务时可填同一地址" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Transcribes the whole recording via /v1/audio/transcriptions, returning sentence-level timestamps. Use the same address as realtime if it's the same combined service." } }
-      }
-    },
-    "流式转写，调用 /v1/stream/start·chunk·finish（无时间戳，用录制时间估草稿字幕）" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Streaming transcription via /v1/stream/start·chunk·finish (no timestamps; draft captions estimated from recording time)" } }
-      }
-    },
-    "离线高精度重转" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "High-Accuracy Offline Re-transcribe" } }
-      }
-    },
-    "准备中…" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Preparing…" } }
-      }
-    },
-    "重新转写" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Re-transcribe" } }
-      }
-    },
-    "在 Finder 中显示" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Show in Finder" } }
-      }
-    },
-    "手动重试" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Manual Retry" } }
-      }
-    },
-    "自动恢复" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Auto-resume" } }
-      }
-    },
-    "提示后一键恢复" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Prompt to Resume All" } }
-      }
-    },
-    "处理方式" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Handling" } }
-      }
-    },
-    "中断任务恢复" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Interrupted Task Recovery" } }
-      }
-    },
-    "App 异常退出（崩溃/被杀）时卡在录制中或上传/转写中的任务，下次启动时按此策略处理。默认提示后一键恢复。" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Tasks stuck recording or uploading/transcribing when the app exits unexpectedly (crash or force quit) are handled this way on next launch. Defaults to prompting with a one-click resume." } }
-      }
-    },
-    "全部恢复" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Resume All" } }
-      }
-    },
-    "提取音频中…" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Extracting Audio…" } }
-      }
-    },
-    "提取音频中" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Extracting Audio" } }
-      }
-    },
-    "忽略" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Dismiss" } }
-      }
-    },
-    "有 " : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "" } }
-      }
-    },
-    " 个任务因上次异常退出未完成" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : " task(s) left unfinished after the last unexpected exit" } }
-      }
-    },
-    "在窗口中打开" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Open in Window" } }
-      }
-    },
-    "收回到这里" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Bring Back Here" } }
-      }
-    },
-    "隐藏悬浮字幕" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Hide Floating Subtitles" } }
-      }
-    },
-    "视频已弹出播放" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Video Popped Out" } }
-      }
+  "sourceLanguage": "en",
+  "strings": {
+    "%lld unfinished tasks from the last unexpected exit": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有 %lld 个任务因上次异常退出未完成"
+          }
+        }
+      }
+    },
+    "ASR model ID": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ASR 模型 ID"
+          }
+        }
+      }
+    },
+    "ASR model folder": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ASR 模型目录"
+          }
+        }
+      }
+    },
+    "Address": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "地址"
+          }
+        }
+      }
+    },
+    "Aligner model ID": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "对齐模型 ID"
+          }
+        }
+      }
+    },
+    "Aligner model folder": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "对齐模型目录"
+          }
+        }
+      }
+    },
+    "Allow": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "允许"
+          }
+        }
+      }
+    },
+    "Also Save Audio File": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同时保存音频文件"
+          }
+        }
+      }
+    },
+    "Always on Top": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "置顶显示"
+          }
+        }
+      }
+    },
+    "Apps": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用"
+          }
+        }
+      }
     },
-    "在独立窗口里继续播放，音频和字幕保持同步；关掉那个窗口会自动收回到这里。" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Playback continues in its own window, with audio and captions staying in sync. Closing that window brings it back here automatically." } }
+    "Audio Recording Permission Required": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要录制音频权限"
+          }
+        }
+      }
+    },
+    "Audio Source": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音频来源"
+          }
+        }
+      }
+    },
+    "Auto-resume": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动恢复"
+          }
+        }
+      }
+    },
+    "Bring Back Here": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收回到这里"
+          }
+        }
+      }
+    },
+    "Captions": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字幕"
+          }
+        }
+      }
+    },
+    "Captions as you go — low-latency streaming (qwen-asr-demo-streaming)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "边播边出字幕，低延迟流式（qwen-asr-demo-streaming）"
+          }
+        }
+      }
+    },
+    "Capture a Running App": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "采集运行中的 App"
+          }
+        }
+      }
+    },
+    "Choose": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择"
+          }
+        }
+      }
+    },
+    "Choose Audio/Video File…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择音频/视频文件…"
+          }
+        }
+      }
+    },
+    "Choose Transcription Mode": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择转录模式"
+          }
+        }
+      }
+    },
+    "Choose a video or audio file — its audio track is extracted automatically and transcribed in timestamped segments.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择一个视频或音频文件，自动提取音轨并按时间轴切片转写。"
+          }
+        }
+      }
+    },
+    "Choose the folder containing the model files (config.json, *.safetensors, tokenizer)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择包含模型文件（config.json、*.safetensors、tokenizer）的文件夹"
+          }
+        }
+      }
+    },
+    "Choose…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择…"
+          }
+        }
+      }
+    },
+    "Close": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭"
+          }
+        }
+      }
+    },
+    "Concurrent Jobs": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "离线并发数"
+          }
+        }
+      }
+    },
+    "Couldn't parse the audio data": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法解析音频数据"
+          }
+        }
+      }
+    },
+    "Delete": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除"
+          }
+        }
+      }
+    },
+    "Dismiss": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "忽略"
+          }
+        }
+      }
+    },
+    "Done": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完成"
+          }
+        }
+      }
+    },
+    "EchoScribe": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "听记"
+          }
+        }
+      }
+    },
+    "Engine": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "引擎"
+          }
+        }
+      }
+    },
+    "Engine (Remote / Local)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "引擎（远程 / 本地）"
+          }
+        }
+      }
+    },
+    "Export": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出"
+          }
+        }
+      }
+    },
+    "Export Plain Text…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出纯文本…"
+          }
+        }
+      }
+    },
+    "Export SRT Subtitles…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出 SRT 字幕…"
+          }
+        }
+      }
+    },
+    "Export VTT Subtitles…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出 VTT 字幕…"
+          }
+        }
+      }
+    },
+    "Export failed: ": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出失败："
+          }
+        }
+      }
+    },
+    "Extracting Audio": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提取音频中"
+          }
+        }
+      }
+    },
+    "Extracting Audio…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提取音频中…"
+          }
+        }
+      }
+    },
+    "Failed": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "失败"
+          }
+        }
+      }
+    },
+    "Failed to connect to the realtime service: ": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接实时服务失败："
+          }
+        }
+      }
+    },
+    "Failed to load local model: ": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本地模型加载失败："
+          }
+        }
+      }
+    },
+    "Failed to read audio": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "读取音频失败"
+          }
+        }
+      }
+    },
+    "Failed to save audio to disk": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音频落盘失败"
+          }
+        }
+      }
+    },
+    "Failed to send audio: ": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发送音频失败："
+          }
+        }
+      }
+    },
+    "Failed to start recording": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未能开始录音"
+          }
+        }
+      }
+    },
+    "Floating Subtitles": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "悬浮字幕"
+          }
+        }
+      }
+    },
+    "General": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通用"
+          }
+        }
+      }
+    },
+    "Handling": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "处理方式"
+          }
+        }
+      }
+    },
+    "Hide Captions": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隐藏字幕"
+          }
+        }
+      }
+    },
+    "Hide Floating Subtitles": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隐藏悬浮字幕"
+          }
+        }
+      }
+    },
+    "High-Accuracy Offline Re-transcribe": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "离线高精度重转"
+          }
+        }
+      }
+    },
+    "Import Audio/Video File": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导入音频/视频文件"
+          }
+        }
+      }
+    },
+    "Import File to Transcribe": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导入文件转写"
+          }
+        }
+      }
+    },
+    "Import failed, please try again": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导入失败，请重试"
+          }
+        }
+      }
+    },
+    "Interrupted Task Recovery": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中断任务恢复"
+          }
+        }
+      }
+    },
+    "Invalid offline service address: ": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "离线服务地址无效："
+          }
+        }
+      }
+    },
+    "Invalid realtime service address": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "实时服务地址无效"
+          }
+        }
+      }
+    },
+    "Invalid realtime service address: ": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "实时服务地址无效："
+          }
+        }
+      }
+    },
+    "Language": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "语言"
+          }
+        }
+      }
+    },
+    "Leave blank = auto-detect (e.g. Chinese / English)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "留空 = 自动检测（如 Chinese / English）"
+          }
+        }
+      }
+    },
+    "Leave blank = no auth": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "留空 = 不鉴权"
+          }
+        }
+      }
+    },
+    "Listening...": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在聆听…"
+          }
+        }
+      }
+    },
+    "Listening…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在聆听…"
+          }
+        }
+      }
+    },
+    "Live Transcript": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "实时转写"
+          }
+        }
+      }
+    },
+    "Live Transcription": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "实时转录"
+          }
+        }
+      }
+    },
+    "Live Transcription Service": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "实时转录服务"
+          }
+        }
+      }
+    },
+    "Live: ": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "实时："
+          }
+        }
+      }
+    },
+    "Local model": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本地模型"
+          }
+        }
+      }
+    },
+    "Local model configured": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本地模型已配置"
+          }
+        }
+      }
+    },
+    "Manual Retry": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手动重试"
+          }
+        }
+      }
+    },
+    "New": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新建"
+          }
+        }
+      }
+    },
+    "New recording or file import": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新建录制或导入文件"
+          }
+        }
+      }
+    },
+    "No HTTP response": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无 HTTP 响应"
+          }
+        }
+      }
+    },
+    "No Sessions Yet": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没有会话"
+          }
+        }
+      }
+    },
+    "No audio was recorded": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有录到音频"
+          }
+        }
+      }
+    },
+    "No local model folder selected — configure it in Settings": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚未选择本地模型目录，请到设置里配置"
+          }
+        }
+      }
+    },
+    "No local model folder set. Choose your downloaded model folder in Settings.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未设置本地模型目录，请在设置里选择已下载的模型文件夹。"
+          }
+        }
+      }
+    },
+    "Not selected": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未选择"
+          }
+        }
+      }
+    },
+    "Number of offline transcription jobs running at once (applies when you drop multiple files). The backend GPU processes serially — this mainly controls how many files upload/decode concurrently. Default 1.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同时进行的离线转写任务数（拖入多个文件时按此并发）。后端 GPU 是串行的，这里主要控制同时上传/解码的文件数。默认 1。"
+          }
+        }
+      }
+    },
+    "Offline Concurrency": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "离线并发"
+          }
+        }
+      }
+    },
+    "Offline Transcription": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "离线转录"
+          }
+        }
+      }
+    },
+    "Offline Transcription Service": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "离线转录服务"
+          }
+        }
+      }
+    },
+    "Offline: ": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "离线："
+          }
+        }
+      }
+    },
+    "Open System Settings": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开系统设置"
+          }
+        }
+      }
+    },
+    "Open in Window": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在窗口中打开"
+          }
+        }
+      }
+    },
+    "Options": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选项"
+          }
+        }
+      }
+    },
+    "Playback continues in its own window, with audio and captions staying in sync. Closing that window brings it back here automatically.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在独立窗口里继续播放，音频和字幕保持同步；关掉那个窗口会自动收回到这里。"
+          }
+        }
+      }
+    },
+    "Please Allow Audio Recording": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请允许录制音频"
+          }
+        }
+      }
+    },
+    "Powered by Qwen3-ASR": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "接入 Qwen3-ASR 服务"
+          }
+        }
+      }
+    },
+    "Preparing…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "准备中…"
+          }
+        }
+      }
+    },
+    "Process": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "进程"
+          }
+        }
+      }
+    },
+    "Processes": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "进程"
+          }
+        }
+      }
+    },
+    "Prompt to Resume All": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提示后一键恢复"
+          }
+        }
+      }
+    },
+    "Queued": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "排队中"
+          }
+        }
+      }
+    },
+    "Queued…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "排队中…"
+          }
+        }
+      }
+    },
+    "Re-transcribe": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新转写"
+          }
+        }
+      }
+    },
+    "Ready to Record from ": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "准备录制 "
+          }
+        }
+      }
+    },
+    "Recording": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录制中"
+          }
+        }
+      }
+    },
+    "Recording from ": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在录制 "
+          }
+        }
+      }
+    },
+    "Recording was interrupted, please try again": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录制中断，请重试"
+          }
+        }
+      }
+    },
+    "Recording…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录制中…"
+          }
+        }
+      }
+    },
+    "Remote": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "远程服务"
+          }
+        }
+      }
+    },
+    "Resume All": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部恢复"
+          }
+        }
+      }
+    },
+    "Retry": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重试"
+          }
+        }
+      }
+    },
+    "Runs Qwen3-ASR in-process — no server (download the model first)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "进程内跑 Qwen3-ASR，无需后端（需先下载模型）"
+          }
+        }
+      }
+    },
+    "Select a Session": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择一个会话"
+          }
+        }
+      }
+    },
+    "Select a session on the left to view its details, or tap + to start a new one": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从左侧选择会话查看详情，或点 ＋ 新建"
+          }
+        }
+      }
+    },
+    "Select…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择…"
+          }
+        }
+      }
+    },
+    "Server Settings": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "服务器设置"
+          }
+        }
+      }
+    },
+    "Server: ": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "服务端："
+          }
+        }
+      }
+    },
+    "Session not found": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会话不存在"
+          }
+        }
+      }
+    },
+    "Settings": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设置"
+          }
+        }
+      }
+    },
+    "Show Captions": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示字幕"
+          }
+        }
+      }
+    },
+    "Show in Finder": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Finder 中显示"
+          }
+        }
+      }
+    },
+    "Source": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "来源"
+          }
+        }
+      }
+    },
+    "Start": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开始"
+          }
+        }
+      }
+    },
+    "Stop": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止"
+          }
+        }
+      }
+    },
+    "Streaming transcription via /v1/stream/start·chunk·finish (no timestamps; draft captions estimated from recording time)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "流式转写，调用 /v1/stream/start·chunk·finish（无时间戳，用录制时间估草稿字幕）"
+          }
+        }
+      }
+    },
+    "Switch Mode": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换模式"
+          }
+        }
+      }
+    },
+    "Tap the + in the top right, or drop an audio/video file here": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点右上角 ＋，或把音视频文件拖进来"
+          }
+        }
+      }
+    },
+    "Tap to Play": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点击播放"
+          }
+        }
+      }
+    },
+    "Task completed but returned no result": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任务已完成但未返回结果"
+          }
+        }
+      }
+    },
+    "Tasks stuck recording or uploading/transcribing when the app exits unexpectedly (crash or force quit) are handled this way on next launch. Defaults to prompting with a one-click resume.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App 异常退出（崩溃/被杀）时卡在录制中或上传/转写中的任务，下次启动时按此策略处理。默认提示后一键恢复。"
+          }
+        }
+      }
+    },
+    "The file contains no usable audio track": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件不包含可用的音频轨道"
+          }
+        }
+      }
+    },
+    "The live captions' timeline is a draft estimated from recording time. Offline re-transcription replaces it with the server's sentence-level timestamps for higher accuracy.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "实时字幕的时间轴是按录制时间估的草稿；离线重转会用服务端的句子级时间戳覆盖它，更准。"
+          }
+        }
+      }
+    },
+    "The local engine runs Qwen3-ASR in-process (MLX/Metal), no server needed. First download the models yourself (0.6B 4-bit ≈ 1.8 GB plus the aligner model), put each model's config.json, *.safetensors and tokenizer files into its own folder, then choose the folders here. The model ID drives 0.6B/1.7B and quantization-bit detection, so it must match the model you downloaded.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本地引擎在进程内跑 Qwen3-ASR（MLX/Metal），无需后端。先自行下载模型（0.6B 4bit 约 1.8G + 对齐模型），把每个模型的 config.json、*.safetensors、tokenizer 文件放进各自的文件夹，再在这里选择目录。模型 ID 决定 0.6B/1.7B 与量化位宽的识别，需与所下模型一致。"
+          }
+        }
+      }
+    },
+    "Toggle captions burned onto the video (doesn't affect the segment list or floating subtitles below).": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开关视频画面上叠加的字幕（不影响下方的分段列表和悬浮字幕）"
+          }
+        }
+      }
+    },
+    "Transcribe via your self-hosted Qwen3-ASR service": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连自建 Qwen3-ASR 服务转写"
+          }
+        }
+      }
+    },
+    "Transcribes the whole recording via /v1/audio/transcriptions, returning sentence-level timestamps. Use the same address as realtime if it's the same combined service.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "整段转写，调用 /v1/audio/transcriptions，返回句子级时间戳。与实时是同一组合服务时可填同一地址"
+          }
+        }
+      }
+    },
+    "Transcribing": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "转写中"
+          }
+        }
+      }
+    },
+    "Transcribing ": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "转写中 "
+          }
+        }
+      }
+    },
+    "Transcribing…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "转写中…"
+          }
+        }
+      }
+    },
+    "Transcription failed: ": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "转写失败："
+          }
+        }
+      }
+    },
+    "Transcription was interrupted, please try again": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "转写中断，请重试"
+          }
+        }
+      }
+    },
+    "Unable to read the audio track": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取音频轨道"
+          }
+        }
+      }
+    },
+    "Unable to read this file": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取该文件"
+          }
+        }
+      }
+    },
+    "Unexpected response from /v1/audio/transcriptions/async (missing task_id)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "/v1/audio/transcriptions/async 响应异常（缺少 task_id）"
+          }
+        }
+      }
+    },
+    "Unexpected response from /v1/tasks": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "/v1/tasks 响应异常"
+          }
+        }
+      }
+    },
+    "Unknown error": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未知错误"
+          }
+        }
+      }
+    },
+    "Upload the full recording afterward — higher accuracy (vLLM OpenAI-compatible API)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录完整段再上传，精度更高（vLLM OpenAI 接口）"
+          }
+        }
+      }
+    },
+    "Uploading": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上传中"
+          }
+        }
+      }
+    },
+    "Uploading ": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上传中 "
+          }
+        }
+      }
+    },
+    "Video Popped Out": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "视频已弹出播放"
+          }
+        }
+      }
+    },
+    "Waiting to play…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待播放…"
+          }
+        }
       }
     }
   },
-  "version" : "1.0"
+  "version": "1.0"
 }

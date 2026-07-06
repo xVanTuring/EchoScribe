@@ -32,9 +32,9 @@ actor LocalASREngine {
         var errorDescription: String? {
             switch self {
             case .emptyModelDirectory:
-                return String(localized: "未设置本地模型目录，请在设置里选择已下载的模型文件夹。")
+                return String(localized: "No local model folder set. Choose your downloaded model folder in Settings.")
             case .loadFailed(let msg):
-                return String(localized: "本地模型加载失败：") + msg
+                return String(localized: "Failed to load local model: ") + msg
             }
         }
     }
@@ -62,7 +62,7 @@ actor LocalASREngine {
         let physical = Int(ProcessInfo.processInfo.physicalMemory)
         let limit = physical > 8 * gb ? physical - 5 * gb : physical / 2   // 留 ~5GB 给系统/其它 app
         MLX.GPU.set(memoryLimit: limit)
-        logger.info("MLX 显存策略：cacheLimit=128MB, memoryLimit=\(limit / gb)GB")
+        logger.info("MLX memory policy: cacheLimit=128MB, memoryLimit=\(limit / gb)GB")
     }
 
     // MARK: - 加载
@@ -71,7 +71,7 @@ actor LocalASREngine {
     func ensureASRLoaded(_ spec: ModelSpec, onProgress: ((Double, String) -> Void)? = nil) async throws {
         configureMLXMemoryIfNeeded()
         guard asrModel == nil || loadedASRSpec != spec else { return }
-        logger.info("加载本地 ASR 模型 \(spec.modelID, privacy: .public) @ \(spec.directory.path, privacy: .public)")
+        logger.info("Loading local ASR model \(spec.modelID, privacy: .public) @ \(spec.directory.path, privacy: .public)")
         do {
             asrModel = try await Qwen3ASRModel.fromPretrained(
                 modelId: spec.modelID, cacheDir: spec.directory, offlineMode: true, progressHandler: onProgress
@@ -85,7 +85,7 @@ actor LocalASREngine {
     /// 确保对齐模型已加载（离线转写要词级时间戳时用）。
     func ensureAlignerLoaded(_ spec: ModelSpec, onProgress: ((Double, String) -> Void)? = nil) async throws {
         guard aligner == nil || loadedAlignerSpec != spec else { return }
-        logger.info("加载本地对齐模型 \(spec.modelID, privacy: .public) @ \(spec.directory.path, privacy: .public)")
+        logger.info("Loading local aligner model \(spec.modelID, privacy: .public) @ \(spec.directory.path, privacy: .public)")
         do {
             aligner = try await Qwen3ForcedAligner.fromPretrained(
                 modelId: spec.modelID, cacheDir: spec.directory, offlineMode: true, progressHandler: onProgress
@@ -105,7 +105,7 @@ actor LocalASREngine {
         asr: ModelSpec
     ) async throws -> String {
         try await ensureASRLoaded(asr)
-        guard let model = asrModel else { throw LocalASRError.loadFailed("模型未就绪") }
+        guard let model = asrModel else { throw LocalASRError.loadFailed("Model not ready") }
         guard !samples.isEmpty else { return "" }
 
         let chunkSize = sampleRate * Self.chunkSeconds
@@ -153,7 +153,7 @@ actor LocalASREngine {
     ) async throws -> TranscriptionResult {
         try await ensureASRLoaded(asr, onProgress: onLoadProgress)
         try await ensureAlignerLoaded(alignerSpec, onProgress: onLoadProgress)
-        guard let model = asrModel, let aligner else { throw LocalASRError.loadFailed("模型未就绪") }
+        guard let model = asrModel, let aligner else { throw LocalASRError.loadFailed("Model not ready") }
         guard !samples.isEmpty else {
             return TranscriptionResult(text: "", language: transcribeLanguage ?? "", segments: [])
         }
@@ -189,7 +189,7 @@ actor LocalASREngine {
             // 每块转完把 MLX 缓存还给系统，避免峰值累积（小内存机器的关键）。
             MLX.GPU.clearCache()
             let snap = MLX.GPU.snapshot()
-            logger.info("块 \(done + 1)/\(total) 完成；MLX active=\(snap.activeMemory / 1_048_576)MB cache=\(snap.cacheMemory / 1_048_576)MB peak=\(snap.peakMemory / 1_048_576)MB")
+            logger.info("Chunk \(done + 1)/\(total) done; MLX active=\(snap.activeMemory / 1_048_576)MB cache=\(snap.cacheMemory / 1_048_576)MB peak=\(snap.peakMemory / 1_048_576)MB")
 
             done += 1
             i = end

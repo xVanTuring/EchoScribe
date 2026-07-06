@@ -24,10 +24,10 @@ struct SessionListView: View {
             List(store.sessions, selection: $selection) { session in
                 SessionRow(session: session)
                     .contextMenu {
-                        Button("在 Finder 中显示") {
+                        Button("Show in Finder") {
                             NSWorkspace.shared.activateFileViewerSelecting([store.directory(for: session.id)])
                         }
-                        Button("删除", role: .destructive) {
+                        Button("Delete", role: .destructive) {
                             store.delete(sessionID: session.id)
                             if selection == session.id { selection = nil }
                         }
@@ -36,11 +36,11 @@ struct SessionListView: View {
             .overlay {
                 if store.sessions.isEmpty {
                     ContentUnavailableView {
-                        Label("还没有会话", systemImage: "waveform")
+                        Label("No Sessions Yet", systemImage: "waveform")
                     } description: {
-                        Text("点右上角 ＋，或把音视频文件拖进来")
+                        Text("Tap the + in the top right, or drop an audio/video file here")
                     } actions: {
-                        Button("新建", systemImage: "plus", action: onNew)
+                        Button("New", systemImage: "plus", action: onNew)
                     }
                 }
             }
@@ -58,7 +58,7 @@ struct SessionListView: View {
                         .allowsHitTesting(false)
                 }
             }
-            .navigationTitle("听记")
+            .navigationTitle("EchoScribe")
             .toolbar {
                 // 当前选中会话的上传/转写进度——放工具栏而不是详情页正文里，
                 // 这样滚动详情内容时也一直看得到。
@@ -74,12 +74,12 @@ struct SessionListView: View {
                     }
                 }
                 ToolbarItem(placement: .primaryAction) {
-                    Button(action: onNew) { Label("新建", systemImage: "plus") }
-                        .help("新建录制或导入文件")
+                    Button(action: onNew) { Label("New", systemImage: "plus") }
+                        .help("New recording or file import")
                 }
                 ToolbarItem {
-                    Button(action: onOpenSettings) { Label("设置", systemImage: "gearshape") }
-                        .help("服务器设置")
+                    Button(action: onOpenSettings) { Label("Settings", systemImage: "gearshape") }
+                        .help("Server Settings")
                 }
             }
         } detail: {
@@ -91,9 +91,9 @@ struct SessionListView: View {
                     .padding()
             } else {
                 ContentUnavailableView {
-                    Label("选择一个会话", systemImage: "sidebar.left")
+                    Label("Select a Session", systemImage: "sidebar.left")
                 } description: {
-                    Text("从左侧选择会话查看详情，或点 ＋ 新建")
+                    Text("Select a session on the left to view its details, or tap + to start a new one")
                 }
             }
         }
@@ -126,19 +126,19 @@ private struct SessionRow: View {
         Group {
             switch session.overallStatus {
             case .recording:
-                badge("录制中", systemImage: "record.circle.fill", color: .red)
+                badge("Recording", systemImage: "record.circle.fill", color: .red)
             case .queued:
-                badge("排队中", systemImage: "clock", color: .secondary)
+                badge("Queued", systemImage: "clock", color: .secondary)
             case .extracting:
-                badge("提取音频中", systemImage: "waveform.circle", color: .orange)
+                badge("Extracting Audio", systemImage: "waveform.circle", color: .orange)
             case .uploading:
-                badge("上传中", systemImage: "arrow.up.circle", color: .orange)
+                badge("Uploading", systemImage: "arrow.up.circle", color: .orange)
             case .transcribing:
-                badge("转写中", systemImage: "ellipsis.circle", color: .orange)
+                badge("Transcribing", systemImage: "ellipsis.circle", color: .orange)
             case .done:
                 badge(String(format: "%.0fs", session.totalDuration), systemImage: "checkmark.circle.fill", color: .green)
             case .failed:
-                badge("失败", systemImage: "exclamationmark.triangle.fill", color: .red)
+                badge("Failed", systemImage: "exclamationmark.triangle.fill", color: .red)
             }
         }
         .font(.caption)

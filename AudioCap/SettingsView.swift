@@ -10,46 +10,46 @@ struct SettingsView: View {
         VStack(spacing: 0) {
             Form {
                 Section {
-                    LabeledContent("地址") {
+                    LabeledContent("Address") {
                         TextField("http://127.0.0.1:8000", text: $config.realtimeBaseURL)
                             .textFieldStyle(.roundedBorder)
                             .autocorrectionDisabled()
                     }
                 } header: {
-                    Text("实时转录服务")
+                    Text("Live Transcription Service")
                 } footer: {
-                    Text("流式转写，调用 /v1/stream/start·chunk·finish（无时间戳，用录制时间估草稿字幕）")
+                    Text("Streaming transcription via /v1/stream/start·chunk·finish (no timestamps; draft captions estimated from recording time)")
                         .font(.caption)
                 }
 
                 Section {
-                    LabeledContent("地址") {
+                    LabeledContent("Address") {
                         TextField("http://127.0.0.1:8000", text: $config.offlineBaseURL)
                             .textFieldStyle(.roundedBorder)
                             .autocorrectionDisabled()
                     }
                 } header: {
-                    Text("离线转录服务")
+                    Text("Offline Transcription Service")
                 } footer: {
-                    Text("整段转写，调用 /v1/audio/transcriptions，返回句子级时间戳。与实时是同一组合服务时可填同一地址")
+                    Text("Transcribes the whole recording via /v1/audio/transcriptions, returning sentence-level timestamps. Use the same address as realtime if it's the same combined service.")
                         .font(.caption)
                 }
 
-                Section("通用") {
+                Section("General") {
                     LabeledContent("API Key") {
-                        TextField("留空 = 不鉴权", text: $config.apiKey)
+                        TextField("Leave blank = no auth", text: $config.apiKey)
                             .textFieldStyle(.roundedBorder)
                             .autocorrectionDisabled()
                     }
-                    LabeledContent("语言") {
-                        TextField("留空 = 自动检测（如 Chinese / English）", text: $config.language)
+                    LabeledContent("Language") {
+                        TextField("Leave blank = auto-detect (e.g. Chinese / English)", text: $config.language)
                             .textFieldStyle(.roundedBorder)
                             .autocorrectionDisabled()
                     }
                 }
 
                 Section {
-                    Picker("引擎", selection: $config.engine) {
+                    Picker("Engine", selection: $config.engine) {
                         ForEach(ASREngineKind.allCases) { kind in
                             Text(kind.title).tag(kind)
                         }
@@ -57,47 +57,47 @@ struct SettingsView: View {
                     .pickerStyle(.segmented)
 
                     if config.engine == .local {
-                        modelFolderRow(title: "ASR 模型目录", path: config.localASRModelPath, isAligner: false)
-                        LabeledContent("ASR 模型 ID") {
+                        modelFolderRow(title: "ASR model folder", path: config.localASRModelPath, isAligner: false)
+                        LabeledContent("ASR model ID") {
                             TextField(ASRConfig.defaultLocalASRModelID, text: $config.localASRModelID)
                                 .textFieldStyle(.roundedBorder)
                                 .autocorrectionDisabled()
                         }
-                        modelFolderRow(title: "对齐模型目录", path: config.localAlignerModelPath, isAligner: true)
-                        LabeledContent("对齐模型 ID") {
+                        modelFolderRow(title: "Aligner model folder", path: config.localAlignerModelPath, isAligner: true)
+                        LabeledContent("Aligner model ID") {
                             TextField(ASRConfig.defaultLocalAlignerModelID, text: $config.localAlignerModelID)
                                 .textFieldStyle(.roundedBorder)
                                 .autocorrectionDisabled()
                         }
                     }
                 } header: {
-                    Text("引擎（远程 / 本地）")
+                    Text("Engine (Remote / Local)")
                 } footer: {
-                    Text("本地引擎在进程内跑 Qwen3-ASR（MLX/Metal），无需后端。先自行下载模型（0.6B 4bit 约 1.8G + 对齐模型），把每个模型的 config.json、*.safetensors、tokenizer 文件放进各自的文件夹，再在这里选择目录。模型 ID 决定 0.6B/1.7B 与量化位宽的识别，需与所下模型一致。")
+                    Text("The local engine runs Qwen3-ASR in-process (MLX/Metal), no server needed. First download the models yourself (0.6B 4-bit ≈ 1.8 GB plus the aligner model), put each model's config.json, *.safetensors and tokenizer files into its own folder, then choose the folders here. The model ID drives 0.6B/1.7B and quantization-bit detection, so it must match the model you downloaded.")
                         .font(.caption)
                 }
 
                 Section {
                     Stepper(value: $config.offlineConcurrency, in: 1...6) {
-                        LabeledContent("离线并发数", value: "\(config.offlineConcurrency)")
+                        LabeledContent("Concurrent Jobs", value: "\(config.offlineConcurrency)")
                     }
                 } header: {
-                    Text("离线并发")
+                    Text("Offline Concurrency")
                 } footer: {
-                    Text("同时进行的离线转写任务数（拖入多个文件时按此并发）。后端 GPU 是串行的，这里主要控制同时上传/解码的文件数。默认 1。")
+                    Text("Number of offline transcription jobs running at once (applies when you drop multiple files). The backend GPU processes serially — this mainly controls how many files upload/decode concurrently. Default 1.")
                         .font(.caption)
                 }
 
                 Section {
-                    Picker("处理方式", selection: $config.interruptedTaskPolicy) {
+                    Picker("Handling", selection: $config.interruptedTaskPolicy) {
                         ForEach(InterruptedTaskPolicy.allCases) { policy in
                             Text(policy.title).tag(policy)
                         }
                     }
                 } header: {
-                    Text("中断任务恢复")
+                    Text("Interrupted Task Recovery")
                 } footer: {
-                    Text("App 异常退出（崩溃/被杀）时卡在录制中或上传/转写中的任务，下次启动时按此策略处理。默认提示后一键恢复。")
+                    Text("Tasks stuck recording or uploading/transcribing when the app exits unexpectedly (crash or force quit) are handled this way on next launch. Defaults to prompting with a one-click resume.")
                         .font(.caption)
                 }
             }
@@ -106,7 +106,7 @@ struct SettingsView: View {
             Divider()
             HStack {
                 Spacer()
-                Button("完成") { dismiss() }
+                Button("Done") { dismiss() }
                     .keyboardShortcut(.defaultAction)
             }
             .padding(12)
@@ -118,13 +118,13 @@ struct SettingsView: View {
     private func modelFolderRow(title: LocalizedStringKey, path: String, isAligner: Bool) -> some View {
         LabeledContent(title) {
             HStack {
-                Text(path.isEmpty ? String(localized: "未选择") : path)
+                Text(path.isEmpty ? String(localized: "Not selected") : path)
                     .font(.caption)
                     .foregroundStyle(path.isEmpty ? .secondary : .primary)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Spacer()
-                Button("选择…") { pickFolder(isAligner: isAligner) }
+                Button("Choose…") { pickFolder(isAligner: isAligner) }
             }
         }
     }
@@ -134,8 +134,8 @@ struct SettingsView: View {
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false
-        panel.prompt = String(localized: "选择")
-        panel.message = String(localized: "选择包含模型文件（config.json、*.safetensors、tokenizer）的文件夹")
+        panel.prompt = String(localized: "Choose")
+        panel.message = String(localized: "Choose the folder containing the model files (config.json, *.safetensors, tokenizer)")
         if panel.runModal() == .OK, let url = panel.url {
             config.setLocalModelDirectory(url, isAligner: isAligner)
         }

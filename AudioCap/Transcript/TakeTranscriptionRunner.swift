@@ -139,8 +139,8 @@ final class TakeTranscriptionRunner {
             do {
                 try FileManager.default.copyItem(at: url, to: destURL)
             } catch {
-                self.logger.error("拷贝导入文件失败：\(error, privacy: .public)")
-                self.onMain { store?.updateTake(sessionID: sessionID, takeID: takeID) { $0.status = .failed(message: String(localized: "无法读取该文件")) } }
+                self.logger.error("Failed to copy the imported file: \(error, privacy: .public)")
+                self.onMain { store?.updateTake(sessionID: sessionID, takeID: takeID) { $0.status = .failed(message: String(localized: "Unable to read this file")) } }
                 return
             }
             self.onMain {
@@ -168,7 +168,7 @@ final class TakeTranscriptionRunner {
         }
         nextJobID += 1
         pending.append(Job(id: nextJobID, sessionID: sessionID, takeID: takeID, store: store, extract: extract))
-        logger.info("take \(takeID, privacy: .public) 入队（等待 \(self.pending.count)，在跑 \(self.running.count)/\(self.maxConcurrent)）")
+        logger.info("take \(takeID, privacy: .public) queued (waiting \(self.pending.count), running \(self.running.count)/\(self.maxConcurrent))")
         pump()
     }
 
@@ -208,7 +208,7 @@ final class TakeTranscriptionRunner {
             }
             let (pcm, duration) = try await job.extract()
             try Task.checkCancellation()
-            logger.info("take \(takeID, privacy: .public) 开始离线转写：\(pcm.count) PCM 字节")
+            logger.info("take \(takeID, privacy: .public) starting offline transcription: \(pcm.count) PCM bytes")
             onMain {
                 store.updateTake(sessionID: sessionID, takeID: takeID) {
                     if let duration { $0.duration = duration }
@@ -228,7 +228,7 @@ final class TakeTranscriptionRunner {
                     }
                 },
                 onTaskID: { taskID2 in
-                    self.logger.info("take \(takeID, privacy: .public) 拿到 task_id=\(taskID2, privacy: .public)，已持久化")
+                    self.logger.info("take \(takeID, privacy: .public) got task_id=\(taskID2, privacy: .public), persisted")
                     self.onMain {
                         store.updateTake(sessionID: sessionID, takeID: takeID) {
                             $0.offlineTaskID = taskID2
@@ -251,7 +251,7 @@ final class TakeTranscriptionRunner {
                 }
             )
             try Task.checkCancellation()
-            logger.info("take \(takeID, privacy: .public) 转写完成：\(segments.count) 段")
+            logger.info("take \(takeID, privacy: .public) transcription done: \(segments.count) segments")
             onMain {
                 store.updateTake(sessionID: sessionID, takeID: takeID) {
                     $0.segments = segments
@@ -260,9 +260,9 @@ final class TakeTranscriptionRunner {
                 }
             }
         } catch is CancellationError {
-            logger.info("take \(takeID, privacy: .public) 转写已取消/被新任务替代")
+            logger.info("take \(takeID, privacy: .public) transcription cancelled / superseded by a new task")
         } catch {
-            logger.error("take \(takeID, privacy: .public) 转写失败：\(error, privacy: .public)")
+            logger.error("take \(takeID, privacy: .public) transcription failed: \(error, privacy: .public)")
             onMain {
                 store.updateTake(sessionID: sessionID, takeID: takeID) {
                     $0.status = .failed(message: error.localizedDescription)
@@ -295,7 +295,7 @@ final class TakeTranscriptionRunner {
             for take in session.takes {
                 guard case .transcribing = take.status,
                       let taskID = take.offlineTaskID, !taskID.isEmpty else { continue }
-                logger.info("恢复中断的离线任务：take \(take.id, privacy: .public) task_id=\(taskID, privacy: .public)")
+                logger.info("Resuming interrupted offline task: take \(take.id, privacy: .public) task_id=\(taskID, privacy: .public)")
                 resumePolling(sessionID: session.id, takeID: take.id, taskID: taskID, duration: take.duration, store: store)
             }
         }
@@ -328,7 +328,7 @@ final class TakeTranscriptionRunner {
                     }
                 )
                 if Task.isCancelled { return }
-                self.logger.info("take \(takeID, privacy: .public) 重连转写完成：\(segments.count) 段")
+                self.logger.info("take \(takeID, privacy: .public) reconnected transcription done: \(segments.count) segments")
                 self.onMain {
                     store?.updateTake(sessionID: sessionID, takeID: takeID) {
                         $0.segments = segments
@@ -338,7 +338,7 @@ final class TakeTranscriptionRunner {
                 }
             } catch is OfflineTaskGone {
                 // 服务端已经没这个任务了 → 从磁盘音频重新上传（重新入队）。
-                self.logger.info("take \(takeID, privacy: .public) 服务端任务已过期，改为重新上传")
+                self.logger.info("take \(takeID, privacy: .public) server task expired, re-uploading instead")
                 self.onMain {
                     guard let store, let take = store.session(sessionID)?.takes.first(where: { $0.id == takeID }) else { return }
                     self.retry(sessionID: sessionID, take: take, store: store)
@@ -347,7 +347,7 @@ final class TakeTranscriptionRunner {
             } catch is CancellationError {
                 return
             } catch {
-                self.logger.error("take \(takeID, privacy: .public) 重连转写失败：\(error, privacy: .public)")
+                self.logger.error("take \(takeID, privacy: .public) reconnected transcription failed: \(error, privacy: .public)")
                 self.onMain {
                     store?.updateTake(sessionID: sessionID, takeID: takeID) {
                         $0.status = .failed(message: error.localizedDescription)

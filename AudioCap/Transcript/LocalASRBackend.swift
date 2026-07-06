@@ -27,7 +27,7 @@ struct LocalASRBackend: OfflineASRBackend {
     ) async throws -> TranscriptionResult {
         // 上层给的是 int16 WAV；本地引擎要 Float32 [-1,1]。剥掉 WAV 头 → int16 → float。
         guard let pcm16 = WAVWriter.stripHeader(wav) else {
-            throw String(localized: "无法解析音频数据")
+            throw String(localized: "Couldn't parse the audio data")
         }
         let samples = Self.int16LEToFloat(pcm16)
 
@@ -45,7 +45,7 @@ struct LocalASRBackend: OfflineASRBackend {
 
         // 加载模型也耗时；加载阶段用不确定进度 (0,0) 占位，转写开始后按块推进。
         onProgress(0, 0)
-        logger.info("本地转写开始：\(samples.count) 采样点（\(String(format: "%.1f", Double(samples.count) / 16000.0)) 秒）")
+        logger.info("Local transcription start: \(samples.count) samples (\(String(format: "%.1f", Double(samples.count) / 16000.0))s)")
 
         return try await engine.transcribe(
             samples: samples,
@@ -55,7 +55,7 @@ struct LocalASRBackend: OfflineASRBackend {
             asr: asrSpec,
             aligner: alignerSpec,
             onLoadProgress: { [logger] frac, phase in
-                logger.info("加载模型 \(Int(frac * 100))% \(phase, privacy: .public)")
+                logger.info("Loading model \(Int(frac * 100))% \(phase, privacy: .public)")
             },
             onChunk: { done, total, partial in
                 onProgress(done, total)

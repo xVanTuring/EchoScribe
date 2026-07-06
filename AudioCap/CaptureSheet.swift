@@ -46,12 +46,12 @@ struct CaptureSheet: View {
                 Button {
                     self.mode = nil     // 返回模式选择；ProcessSelectionView 消失时会自动收尾录制
                 } label: {
-                    Label("切换模式", systemImage: "chevron.left")
+                    Label("Switch Mode", systemImage: "chevron.left")
                 }
                 Label(LocalizedStringKey(mode.title), systemImage: mode.systemImage)
                     .font(.headline)
             } else {
-                Text("新建").font(.headline)
+                Text("New").font(.headline)
             }
 
             Spacer()
@@ -61,9 +61,9 @@ struct CaptureSheet: View {
             } label: {
                 Image(systemName: "gearshape")
             }
-            .help("服务器设置")
+            .help("Server Settings")
 
-            Button("关闭") { onFinish(nil) }
+            Button("Close") { onFinish(nil) }
                 .keyboardShortcut(.cancelAction)
         }
         .padding(12)

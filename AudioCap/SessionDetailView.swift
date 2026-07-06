@@ -50,7 +50,7 @@ struct SessionDetailView: View {
             // 轻量记录）。切换会话时随 sessionID 变化重跑。
             .task(id: sessionID) { await store.hydrate(sessionID) }
         } else {
-            Text("会话不存在").foregroundStyle(.secondary)
+            Text("Session not found").foregroundStyle(.secondary)
         }
     }
 
@@ -81,17 +81,17 @@ struct SessionDetailView: View {
                 Button {
                     runner.retranscribeOffline(sessionID: session.id, store: store)
                 } label: {
-                    Label("离线高精度重转", systemImage: "wand.and.stars")
+                    Label("High-Accuracy Offline Re-transcribe", systemImage: "wand.and.stars")
                 }
-                .help("实时字幕的时间轴是按录制时间估的草稿；离线重转会用服务端的句子级时间戳覆盖它，更准。")
+                .help("The live captions' timeline is a draft estimated from recording time. Offline re-transcription replaces it with the server's sentence-level timestamps for higher accuracy.")
             }
             if isPlayable(session) {
                 Menu {
-                    Button("导出 SRT 字幕…") { export(session, as: .srt) }
-                    Button("导出 VTT 字幕…") { export(session, as: .vtt) }
-                    Button("导出纯文本…") { export(session, as: .txt) }
+                    Button("Export SRT Subtitles…") { export(session, as: .srt) }
+                    Button("Export VTT Subtitles…") { export(session, as: .vtt) }
+                    Button("Export Plain Text…") { export(session, as: .txt) }
                 } label: {
-                    Label("导出", systemImage: "square.and.arrow.up")
+                    Label("Export", systemImage: "square.and.arrow.up")
                 }
             }
         }
@@ -104,26 +104,26 @@ struct SessionDetailView: View {
         switch take.status {
         case .recording:
             Image(systemName: "record.circle.fill").foregroundStyle(.red)
-            Text("录制中…")
+            Text("Recording…")
         case .queued:
             Image(systemName: "clock").foregroundStyle(.secondary)
-            Text("排队中…").foregroundStyle(.secondary)
+            Text("Queued…").foregroundStyle(.secondary)
         case .extracting:
             ProgressView().controlSize(.small)
-            Text("提取音频中…")
+            Text("Extracting Audio…")
         case .uploading(let fraction):
             ProgressView().controlSize(.small)
-            Text("上传中 ") + Text("\(Int(fraction * 100))%")
+            Text("Uploading ") + Text("\(Int(fraction * 100))%")
         case .transcribing(let done, let total):
             ProgressView().controlSize(.small)
             if total > 0 {
-                Text("转写中 ") + Text("\(Int((Double(done) / Double(total)) * 100))%")
+                Text("Transcribing ") + Text("\(Int((Double(done) / Double(total)) * 100))%")
             } else {
-                Text("转写中…")
+                Text("Transcribing…")
             }
         case .done:
             Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-            Text("完成")
+            Text("Done")
         case .failed(let message):
             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red)
             Text(message).foregroundStyle(.red)
@@ -135,9 +135,9 @@ struct SessionDetailView: View {
     private func actionButton(session: SessionRecord, take: TakeRecord) -> some View {
         switch take.status {
         case .done:
-            Button("重新转写") { runner.retry(sessionID: session.id, take: take, store: store) }
+            Button("Re-transcribe") { runner.retry(sessionID: session.id, take: take, store: store) }
         case .failed:
-            Button("重试") { runner.retry(sessionID: session.id, take: take, store: store) }
+            Button("Retry") { runner.retry(sessionID: session.id, take: take, store: store) }
         default:
             EmptyView()
         }
@@ -201,7 +201,7 @@ struct SessionDetailView: View {
                 try text.write(to: saveURL, atomically: true, encoding: .utf8)
                 exportError = nil
             } catch {
-                exportError = String(localized: "导出失败：") + error.localizedDescription
+                exportError = String(localized: "Export failed: ") + error.localizedDescription
             }
         }
     }

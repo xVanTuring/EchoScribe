@@ -9,15 +9,15 @@ enum TranscriptionMode: String, CaseIterable, Identifiable, Codable, Hashable {
 
     var title: String {
         switch self {
-        case .realtime: return "实时转录"
-        case .offline:  return "离线转录"
+        case .realtime: return "Live Transcription"
+        case .offline:  return "Offline Transcription"
         }
     }
 
     var subtitle: String {
         switch self {
-        case .realtime: return "边播边出字幕，低延迟流式（qwen-asr-demo-streaming）"
-        case .offline:  return "录完整段再上传，精度更高（vLLM OpenAI 接口）"
+        case .realtime: return "Captions as you go — low-latency streaming (qwen-asr-demo-streaming)"
+        case .offline:  return "Upload the full recording afterward — higher accuracy (vLLM OpenAI-compatible API)"
         }
     }
 
@@ -41,15 +41,15 @@ enum ASREngineKind: String, CaseIterable, Identifiable, Codable {
 
     var title: String {
         switch self {
-        case .remote: return String(localized: "远程服务")
-        case .local:  return String(localized: "本地模型")
+        case .remote: return String(localized: "Remote")
+        case .local:  return String(localized: "Local model")
         }
     }
 
     var subtitle: String {
         switch self {
-        case .remote: return String(localized: "连自建 Qwen3-ASR 服务转写")
-        case .local:  return String(localized: "进程内跑 Qwen3-ASR，无需后端（需先下载模型）")
+        case .remote: return String(localized: "Transcribe via your self-hosted Qwen3-ASR service")
+        case .local:  return String(localized: "Runs Qwen3-ASR in-process — no server (download the model first)")
         }
     }
 
@@ -76,9 +76,9 @@ enum InterruptedTaskPolicy: String, CaseIterable, Identifiable, Codable {
 
     var title: String {
         switch self {
-        case .manual: String(localized: "手动重试")
-        case .autoResume: String(localized: "自动恢复")
-        case .prompt: String(localized: "提示后一键恢复")
+        case .manual: String(localized: "Manual Retry")
+        case .autoResume: String(localized: "Auto-resume")
+        case .prompt: String(localized: "Prompt to Resume All")
         }
     }
 }

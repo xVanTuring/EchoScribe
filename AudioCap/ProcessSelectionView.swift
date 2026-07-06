@@ -92,9 +92,9 @@ struct ProcessSelectionView: View {
 
     private var offlineSourceSection: some View {
         Section {
-            Picker("音频来源", selection: $offlineSource) {
-                Text("采集运行中的 App").tag(OfflineSource.liveCapture)
-                Text("导入音频/视频文件").tag(OfflineSource.importFile)
+            Picker("Audio Source", selection: $offlineSource) {
+                Text("Capture a Running App").tag(OfflineSource.liveCapture)
+                Text("Import Audio/Video File").tag(OfflineSource.importFile)
             }
             .pickerStyle(.segmented)
             .disabled(recorder?.isRecording == true)
@@ -105,7 +105,7 @@ struct ProcessSelectionView: View {
         Section {
             OfflineFileImportView(store: store, runner: runner, onComplete: onComplete)
         } header: {
-            Text("导入文件转写").font(.headline)
+            Text("Import File to Transcribe").font(.headline)
         }
     }
 
@@ -148,7 +148,7 @@ struct ProcessSelectionView: View {
 
     private var optionsSection: some View {
         Section {
-            Toggle("同时保存音频文件", isOn: $saveToFile)
+            Toggle("Also Save Audio File", isOn: $saveToFile)
                 .disabled(recorder?.isRecording == true)
         } header: {
             Text("Options").font(.headline)
@@ -169,7 +169,7 @@ struct ProcessSelectionView: View {
                     }
                     subtitlePanel?.show()
                 } label: {
-                    Label("悬浮字幕", systemImage: "text.bubble")
+                    Label("Floating Subtitles", systemImage: "text.bubble")
                 }
             }
         }

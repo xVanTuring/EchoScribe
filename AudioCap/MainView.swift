@@ -87,12 +87,12 @@ private struct InterruptedTasksBanner: View {
         HStack(spacing: 12) {
             Image(systemName: "exclamationmark.arrow.triangle.2.circlepath")
                 .foregroundStyle(.orange)
-            (Text("有 ") + Text("\(count)") + Text(" 个任务因上次异常退出未完成"))
+            Text("\(count) unfinished tasks from the last unexpected exit")
                 .font(.callout)
             Spacer()
-            Button("全部恢复", action: onResumeAll)
+            Button("Resume All", action: onResumeAll)
                 .buttonStyle(.borderedProminent)
-            Button("忽略", action: onDismiss)
+            Button("Dismiss", action: onDismiss)
         }
         .padding(10)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))

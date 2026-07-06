@@ -12,15 +12,15 @@ struct ModeSelectionView: View {
                 Image(systemName: "waveform")
                     .font(.system(size: 40, weight: .semibold))
                     .foregroundStyle(.tint)
-                Text("选择转录模式")
+                Text("Choose Transcription Mode")
                     .font(.largeTitle.bold())
-                Text("接入 Qwen3-ASR 服务")
+                Text("Powered by Qwen3-ASR")
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
 
             // 引擎：远程 HTTP 服务，或进程内本地原生模型。与下面的模式（实时/离线）正交。
-            Picker("引擎", selection: $config.engine) {
+            Picker("Engine", selection: $config.engine) {
                 ForEach(ASREngineKind.allCases) { kind in
                     Text(kind.title).tag(kind)
                 }
@@ -43,18 +43,18 @@ struct ModeSelectionView: View {
                 switch config.engine {
                 case .remote:
                     VStack(spacing: 2) {
-                        Text("实时：") + Text(config.realtimeBaseURL)
-                        Text("离线：") + Text(config.offlineBaseURL)
+                        Text("Live: ") + Text(config.realtimeBaseURL)
+                        Text("Offline: ") + Text(config.offlineBaseURL)
                     }
                     .font(.caption.monospaced())
                     .foregroundStyle(.tertiary)
                 case .local:
                     if config.localModelsConfigured {
-                        Label("本地模型已配置", systemImage: "checkmark.circle")
+                        Label("Local model configured", systemImage: "checkmark.circle")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     } else {
-                        Label("尚未选择本地模型目录，请到设置里配置", systemImage: "exclamationmark.triangle")
+                        Label("No local model folder selected — configure it in Settings", systemImage: "exclamationmark.triangle")
                             .font(.caption)
                             .foregroundStyle(.orange)
                     }

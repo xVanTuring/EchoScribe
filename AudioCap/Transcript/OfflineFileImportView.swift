@@ -18,7 +18,7 @@ struct OfflineFileImportView: View {
             Button {
                 showFileImporter = true
             } label: {
-                Label("选择音频/视频文件…", systemImage: "folder")
+                Label("Choose Audio/Video File…", systemImage: "folder")
             }
 
             if let importError {
@@ -26,7 +26,7 @@ struct OfflineFileImportView: View {
                     .foregroundStyle(.red)
                     .font(.callout)
             } else {
-                Text("选择一个视频或音频文件，自动提取音轨并按时间轴切片转写。")
+                Text("Choose a video or audio file — its audio track is extracted automatically and transcribed in timestamped segments.")
                     .foregroundStyle(.secondary)
                     .font(.callout)
             }
@@ -42,7 +42,7 @@ struct OfflineFileImportView: View {
             importError = nil
             onComplete(sessionID)
         } else {
-            importError = String(localized: "导入失败，请重试")
+            importError = String(localized: "Import failed, please try again")
         }
     }
 }

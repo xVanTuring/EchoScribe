@@ -44,7 +44,7 @@ final class LocalStreamingBackend: StreamingASRBackend, @unchecked Sendable {
         if urls.asr.startAccessingSecurityScopedResource() { accessURL = urls.asr }
         let spec = LocalASREngine.ModelSpec(modelID: config.localASRModelID, directory: urls.asr)
         try runBlocking { try await self.engine.ensureASRLoaded(spec) }   // 预加载，失败即抛
-        logger.info("本地流式会话开始")
+        logger.info("Local streaming session started")
         return UUID().uuidString
     }
 
@@ -82,7 +82,7 @@ final class LocalStreamingBackend: StreamingASRBackend, @unchecked Sendable {
     func streamFinish(sessionID: String) throws -> StreamingPartial {
         defer {
             if let accessURL { accessURL.stopAccessingSecurityScopedResource(); self.accessURL = nil }
-            logger.info("本地流式会话结束")
+            logger.info("Local streaming session ended")
         }
         // 最后把尾窗再转一次拿最终文本（失败就保留上次的）。
         if committedUpTo < all.count, let spec = try? asrSpec() {
@@ -132,7 +132,7 @@ final class LocalStreamingBackend: StreamingASRBackend, @unchecked Sendable {
         switch box.value {
         case .success(let v): return v
         case .failure(let e): throw e
-        case .none: throw LocalASREngine.LocalASRError.loadFailed("内部错误")
+        case .none: throw LocalASREngine.LocalASRError.loadFailed("Internal error")
         }
     }
 }

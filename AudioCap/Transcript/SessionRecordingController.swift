@@ -70,7 +70,7 @@ final class SessionRecordingController {
         guard let sessionID, let takeID = currentTakeID else { return }
         currentTakeID = nil
         currentTakeFileName = nil
-        store.updateTake(sessionID: sessionID, takeID: takeID) { $0.status = .failed(message: String(localized: "未能开始录音")) }
+        store.updateTake(sessionID: sessionID, takeID: takeID) { $0.status = .failed(message: String(localized: "Failed to start recording")) }
     }
 
     /// Stop 按钮按下、recorder.stop() 之后调用（此时 IOProc 已经彻底停止，buffer 不会再变）：
@@ -86,7 +86,7 @@ final class SessionRecordingController {
         lock.unlock()
 
         guard !pcm.isEmpty else {
-            store.updateTake(sessionID: sessionID, takeID: takeID) { $0.status = .failed(message: String(localized: "没有录到音频")) }
+            store.updateTake(sessionID: sessionID, takeID: takeID) { $0.status = .failed(message: String(localized: "No audio was recorded")) }
             return
         }
 
@@ -102,7 +102,7 @@ final class SessionRecordingController {
                 logger.warning("AAC session file missing; fell back to 16kHz WAV")
             } catch {
                 logger.error("Failed to write fallback take audio: \(error, privacy: .public)")
-                store.updateTake(sessionID: sessionID, takeID: takeID) { $0.status = .failed(message: String(localized: "音频落盘失败")) }
+                store.updateTake(sessionID: sessionID, takeID: takeID) { $0.status = .failed(message: String(localized: "Failed to save audio to disk")) }
                 return
             }
         }
