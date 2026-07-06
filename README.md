@@ -87,3 +87,7 @@ Each folder should hold **flat** `config.json` + `*.safetensors` + tokenizer fil
 
 - Upstream: **[insidegui/AudioCap](https://github.com/insidegui/AudioCap)** — the per-process audio capture core.
 - Speech: **[Qwen3-ASR](https://github.com/QwenLM/Qwen3-ASR)** and, for the local engine, **[speech-swift](https://github.com/soniqo/speech-swift)** + [MLX Swift](https://github.com/ml-explore/mlx-swift).
+
+## License
+
+**BSD 2-Clause** — see [`LICENSE`](LICENSE). Inherited from upstream AudioCap; the original copyright (© 2024 Guilherme Rambo) is retained alongside the fork's.

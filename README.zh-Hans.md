@@ -87,3 +87,7 @@ modelscope download --model aufklarer/Qwen3-ForcedAligner-0.6B-4bit \
 
 - 上游：**[insidegui/AudioCap](https://github.com/insidegui/AudioCap)**——进程音频捕获内核。
 - 语音：**[Qwen3-ASR](https://github.com/QwenLM/Qwen3-ASR)**；本地引擎另用 **[speech-swift](https://github.com/soniqo/speech-swift)** + [MLX Swift](https://github.com/ml-explore/mlx-swift)。
+
+## 许可协议
+
+**BSD 2-Clause**——见 [`LICENSE`](LICENSE)。沿用自上游 AudioCap，保留原始版权（© 2024 Guilherme Rambo）并加上本 fork 的版权。
