@@ -2,7 +2,7 @@ import SwiftUI
 import AppKit
 
 /// 应用主界面：以会话为中心的单窗口。侧栏是所有持久化 session（按更新时间倒序），
-/// 选中查看详情；工具栏「＋」弹出录制/导入面板、齿轮进设置；右键删除。
+/// 选中查看详情；工具栏「＋」弹出录制/导入面板、齿轮进设置；右键重命名/删除。
 /// 支持把音视频文件直接拖进侧栏创建离线转写任务（可多个，按设置里的并发数执行）。
 @MainActor
 struct SessionListView: View {
@@ -14,9 +14,21 @@ struct SessionListView: View {
 
     @State private var isDropTargeted = false
 
+    // 重命名会话：右键菜单触发一个带输入框的 alert。
+    @State private var renamingSessionID: UUID?
+    @State private var renameDraft = ""
+
     private var selectedSessionProgress: Double? {
         guard let selection else { return nil }
         return store.session(selection)?.overallProgressFraction
+    }
+
+    /// 重命名 alert 的显隐由「有没有待重命名的会话」驱动；关闭时清空。
+    private var isRenamingBinding: Binding<Bool> {
+        Binding(
+            get: { renamingSessionID != nil },
+            set: { if !$0 { renamingSessionID = nil } }
+        )
     }
 
     var body: some View {
@@ -24,6 +36,10 @@ struct SessionListView: View {
             List(store.sessions, selection: $selection) { session in
                 SessionRow(session: session)
                     .contextMenu {
+                        Button("Rename") {
+                            renameDraft = session.title
+                            renamingSessionID = session.id
+                        }
                         Button("Show in Finder") {
                             NSWorkspace.shared.activateFileViewerSelecting([store.directory(for: session.id)])
                         }
@@ -32,6 +48,19 @@ struct SessionListView: View {
                             if selection == session.id { selection = nil }
                         }
                     }
+            }
+            // 提交时用 renamingSessionID 定位要改的会话。
+            .alert("Rename Session", isPresented: isRenamingBinding) {
+                TextField("Name", text: $renameDraft)
+                Button("Cancel", role: .cancel) { renamingSessionID = nil }
+                Button("Save") {
+                    if let id = renamingSessionID {
+                        store.rename(sessionID: id, to: renameDraft)
+                    }
+                    renamingSessionID = nil
+                }
+            } message: {
+                Text("Enter a new name for this session")
             }
             .overlay {
                 if store.sessions.isEmpty {

@@ -62,6 +62,13 @@ final class SessionDatabase: @unchecked Sendable {
             }
         }
 
+        // 用户可手动重命名会话；空列（NULL）表示未重命名、title 回落到来源名。
+        m.registerMigration("v2_add_name") { db in
+            try db.alter(table: "session") { t in
+                t.add(column: "name", .text)
+            }
+        }
+
         return m
     }
 
@@ -160,6 +167,14 @@ final class SessionDatabase: @unchecked Sendable {
         }
     }
 
+    /// 只改会话名（不动 updatedAt，重命名不应把会话顶到列表最前）。name 为 nil 清除自定义名。
+    func renameSession(_ id: UUID, name: String?) throws {
+        try dbQueue.write { db in
+            try db.execute(sql: "UPDATE session SET name = ? WHERE id = ?",
+                           arguments: [name, id.uuidString])
+        }
+    }
+
     func deleteSession(_ id: UUID) throws {
         _ = try dbQueue.write { db in try SessionRow.deleteOne(db, key: id.uuidString) }
     }
@@ -173,6 +188,7 @@ final class SessionDatabase: @unchecked Sendable {
         var source: String
         var createdAt: Double
         var updatedAt: Double
+        var name: String?      // 用户自定义会话名；NULL = 未重命名
     }
 
     private struct TakeRow: Codable, FetchableRecord, PersistableRecord {
@@ -200,7 +216,8 @@ final class SessionDatabase: @unchecked Sendable {
             mode: r.mode.rawValue,
             source: encodeJSON(r.source),
             createdAt: r.createdAt.timeIntervalSince1970,
-            updatedAt: r.updatedAt.timeIntervalSince1970
+            updatedAt: r.updatedAt.timeIntervalSince1970,
+            name: r.customName
         )
     }
 
@@ -223,7 +240,8 @@ final class SessionDatabase: @unchecked Sendable {
             source: decodeJSON(s.source) ?? .importedFile(originalName: ""),
             createdAt: Date(timeIntervalSince1970: s.createdAt),
             updatedAt: Date(timeIntervalSince1970: s.updatedAt),
-            takes: takes
+            takes: takes,
+            customName: s.name
         )
     }
 

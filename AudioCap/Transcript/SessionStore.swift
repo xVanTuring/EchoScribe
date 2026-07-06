@@ -136,6 +136,18 @@ final class SessionStore {
         }
     }
 
+    /// 重命名会话（用户自定义名）。传入的名字会去掉首尾空白；结果为空视为**清除**自定义名，
+    /// title 回落到来源名（进程名 / 导入文件名）。不 bump updatedAt——重命名不改变历史排序。
+    func rename(sessionID: UUID, to newName: String) {
+        guard let idx = sessions.firstIndex(where: { $0.id == sessionID }) else { return }
+        let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let customName: String? = trimmed.isEmpty ? nil : trimmed
+        guard sessions[idx].customName != customName else { return }
+        sessions[idx].customName = customName
+        try? db?.renameSession(sessionID, name: customName)
+        mirror(sessionID)
+    }
+
     func session(_ id: UUID) -> SessionRecord? {
         sessions.first { $0.id == id }
     }

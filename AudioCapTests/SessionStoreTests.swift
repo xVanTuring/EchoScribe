@@ -303,4 +303,56 @@ final class SessionStoreTests: XCTestCase {
         await store2.hydrate(orphanID)
         XCTAssertEqual(store2.session(orphanID)?.takes.first?.segments.first?.text, "孤儿")
     }
+
+    // MARK: - 重命名
+
+    /// 重命名写内存：title 改用自定义名，customName 记录下来。
+    func testRenameUpdatesTitle() {
+        let store = makeStore()
+        let session = store.create(mode: .offline, source: .liveCapture(processName: "Safari"))
+        XCTAssertEqual(store.session(session.id)?.title, "Safari")
+
+        store.rename(sessionID: session.id, to: "会议记录")
+
+        XCTAssertEqual(store.session(session.id)?.customName, "会议记录")
+        XCTAssertEqual(store.session(session.id)?.title, "会议记录")
+    }
+
+    /// 重命名后重开 store（模拟重启）：自定义名应从 SQLite 的 name 列（v2 迁移）恢复。
+    func testRenamePersistsAcrossReload() {
+        let store1 = makeStore()
+        let session = store1.create(mode: .offline, source: .liveCapture(processName: "Safari"))
+        store1.rename(sessionID: session.id, to: "会议记录")
+
+        let store2 = makeStore()
+        store2.loadAll()
+
+        XCTAssertEqual(store2.session(session.id)?.customName, "会议记录")
+        XCTAssertEqual(store2.session(session.id)?.title, "会议记录")
+    }
+
+    /// 首尾空白会被去掉；结果为空视为清除自定义名，title 回落到来源名。
+    func testRenameToBlankClearsCustomName() {
+        let store = makeStore()
+        let session = store.create(mode: .offline, source: .importedFile(originalName: "clip.mov"))
+        store.rename(sessionID: session.id, to: "  临时  ")
+        XCTAssertEqual(store.session(session.id)?.title, "临时")
+
+        store.rename(sessionID: session.id, to: "   ")
+
+        XCTAssertNil(store.session(session.id)?.customName)
+        XCTAssertEqual(store.session(session.id)?.title, "clip.mov")
+    }
+
+    /// 重命名要落进 JSON 备份镜像（可导出/可重建 DB）。
+    func testRenameIsMirroredToJSON() throws {
+        let store = makeStore()
+        let session = store.create(mode: .offline, source: .liveCapture(processName: "Safari"))
+        store.rename(sessionID: session.id, to: "会议记录")
+
+        let jsonURL = store.directory(for: session.id).appendingPathComponent("session.json")
+        let decoded = try JSONDecoder.audioCap.decode(SessionRecord.self, from: Data(contentsOf: jsonURL))
+        XCTAssertEqual(decoded.customName, "会议记录")
+        XCTAssertEqual(decoded.title, "会议记录")
+    }
 }

@@ -141,6 +141,16 @@
         }
       }
     },
+    "Cancel": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消"
+          }
+        }
+      }
+    },
     "Captions": {
       "localizations": {
         "zh-Hans": {
@@ -317,6 +327,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "引擎（远程 / 本地）"
+          }
+        }
+      }
+    },
+    "Enter a new name for this session": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "为这个会话输入一个新名称"
           }
         }
       }
@@ -711,6 +731,16 @@
         }
       }
     },
+    "Name": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "名称"
+          }
+        }
+      }
+    },
     "New": {
       "localizations": {
         "zh-Hans": {
@@ -1031,6 +1061,26 @@
         }
       }
     },
+    "Rename": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重命名"
+          }
+        }
+      }
+    },
+    "Rename Session": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重命名会话"
+          }
+        }
+      }
+    },
     "Resume All": {
       "localizations": {
         "zh-Hans": {
@@ -1057,6 +1107,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "进程内跑 Qwen3-ASR，无需后端（需先下载模型）"
+          }
+        }
+      }
+    },
+    "Save": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存"
           }
         }
       }

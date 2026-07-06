@@ -76,18 +76,23 @@ struct SessionRecord: Codable, Identifiable, Hashable {
     var createdAt: Date
     var updatedAt: Date
     var takes: [TakeRecord]
+    /// 用户手动重命名的会话名。为 nil（未重命名）时 title 回落到来源名（进程名 / 导入文件名）。
+    /// 可选属性：老版本 session.json 缺这个键也能正常解码（decodeIfPresent → nil）。
+    var customName: String?
 
     init(id: UUID = UUID(), mode: TranscriptionMode, source: SourceKind,
-         createdAt: Date, updatedAt: Date, takes: [TakeRecord] = []) {
+         createdAt: Date, updatedAt: Date, takes: [TakeRecord] = [],
+         customName: String? = nil) {
         self.id = id
         self.mode = mode
         self.source = source
         self.createdAt = createdAt
         self.updatedAt = updatedAt
         self.takes = takes
+        self.customName = customName
     }
 
-    var title: String { source.title }
+    var title: String { customName ?? source.title }
 
     var totalDuration: TimeInterval { takes.reduce(0) { $0 + $1.duration } }
 
