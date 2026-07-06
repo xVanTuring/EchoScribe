@@ -68,6 +68,8 @@ xcodebuild -project "$PROJECT" \
     -configuration Release \
     -derivedDataPath "$BUILD_DIR" \
     -archivePath "$ARCHIVE" \
+    -skipPackagePluginValidation \
+    EXCLUDED_ARCHS=x86_64 \
     CODE_SIGN_STYLE=Manual \
     DEVELOPMENT_TEAM="$TEAM_ID" \
     "CODE_SIGN_IDENTITY=${SIGN_IDENTITY}" \
