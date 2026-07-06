@@ -181,17 +181,23 @@ struct MediaTranscriptPlayerView: View {
             if isLoading {
                 ProgressView().controlSize(.large).tint(.white)
             } else {
-                Image(systemName: "play.fill")
-                    .font(.system(size: 26, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .offset(x: 2)   // 三角形视觉居中
-                    .frame(width: 72, height: 72)
-                    .background(.black.opacity(0.45), in: Circle())
+                playButton
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(Rectangle())
         .onTapGesture { playFromStart() }
+    }
+
+    /// 居中的圆形播放按钮：统一用**毛玻璃模糊**（`.thinMaterial`）——比液态玻璃更耐看，
+    /// 任意封面上也看得清。
+    private var playButton: some View {
+        Image(systemName: "play.fill")
+            .font(.system(size: 26, weight: .semibold))
+            .foregroundStyle(.white)
+            .offset(x: 2)                 // 三角形视觉居中
+            .frame(width: 72, height: 72)
+            .background(.thinMaterial, in: Circle())
     }
 
     private var segmentList: some View {
