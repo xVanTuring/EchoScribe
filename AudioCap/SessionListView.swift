@@ -38,6 +38,11 @@ struct SessionListView: View {
     @State private var showBatchExport = false
     /// 拖拽会话时当前高亮的落点（分组头 / 未分组头 / 组内行）。
     @State private var dropTarget: SessionDropTarget?
+    /// 去抖清除高亮的任务：相邻落点切换时「离开旧的」会先于「进入新的」，中间有一帧没有落点，
+    /// 立刻清就会闪；延后清、期间进入新落点就取消，高亮在整组区域内保持连续。
+    @State private var dropClearTask: Task<Void, Never>?
+    /// 已折叠的分组 id（内存态，类似 Finder 侧栏；折叠时不渲染成员行）。
+    @State private var collapsedGroups: Set<UUID> = []
 
     // 重命名会话：右键菜单触发一个带输入框的 alert。
     @State private var renamingSessionID: UUID?
@@ -103,12 +108,14 @@ struct SessionListView: View {
                     }
                     ForEach(store.groups) { group in
                         Section {
-                            let members = sessions(in: group)
-                            if members.isEmpty {
-                                emptyGroupRow(group)
-                            } else {
-                                ForEach(members) { session in
-                                    sessionRow(session)
+                            if !collapsedGroups.contains(group.id) {
+                                let members = sessions(in: group)
+                                if members.isEmpty {
+                                    emptyGroupRow(group)
+                                } else {
+                                    ForEach(members) { session in
+                                        sessionRow(session)
+                                    }
                                 }
                             }
                         } header: {
@@ -288,6 +295,7 @@ struct SessionListView: View {
                 for it in items where it.sessionID != session.id {
                     store.setGroup(sessionID: it.sessionID, to: session.groupID)
                 }
+                clearDropTarget()
                 return true
             } isTargeted: { targeted in
                 setDropTarget(session.groupID.map(SessionDropTarget.group) ?? .ungrouped, active: targeted)
@@ -297,12 +305,32 @@ struct SessionListView: View {
             .tag(session.id)
     }
 
-    /// 设置/清除高亮落点：进入时点亮该落点，离开时只清掉「还是自己」的那个（避免行间快速穿梭时错清）。
+    /// 设置/清除高亮落点。进入时立刻点亮并取消待清除；离开时**不立刻清**——相邻落点之间有一帧
+    /// 空档，立刻清会闪；延后清、期间进入新落点就取消，让整组区域的高亮保持连续、不闪烁。
     private func setDropTarget(_ target: SessionDropTarget, active: Bool) {
         if active {
-            dropTarget = target
+            dropClearTask?.cancel()
+            dropClearTask = nil
+            if dropTarget != target { dropTarget = target }
         } else if dropTarget == target {
-            dropTarget = nil
+            dropClearTask?.cancel()
+            dropClearTask = Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(90))
+                if !Task.isCancelled { dropTarget = nil }
+            }
+        }
+    }
+
+    /// 落定（成功放置）后立刻清高亮，并取消任何待清除任务。
+    private func clearDropTarget() {
+        dropClearTask?.cancel()
+        dropClearTask = nil
+        dropTarget = nil
+    }
+
+    private func toggleCollapse(_ id: UUID) {
+        withAnimation(.easeInOut(duration: 0.15)) {
+            if collapsedGroups.contains(id) { collapsedGroups.remove(id) } else { collapsedGroups.insert(id) }
         }
     }
 
@@ -345,15 +373,23 @@ struct SessionListView: View {
         }
     }
 
-    /// 分组 Section 的头：名字 + 成员数，右键可重命名 / 删除分组（删组不删会话）；
-    /// 也是拖拽落点——把会话拖到这里就归入该分组。
+    /// 分组 Section 的头：名字 + 右侧折叠按钮（类似 Finder）；右键可重命名 / 删除分组（删组不删会话）；
+    /// 也是拖拽落点——把会话拖到这里就归入该分组（若已折叠则自动展开）。
     private func groupHeader(_ group: SessionGroup) -> some View {
-        HStack {
+        let collapsed = collapsedGroups.contains(group.id)
+        return HStack(spacing: 6) {
             Text(group.name)
-            Spacer()
-            Text("\(sessions(in: group).count)")
-                .foregroundStyle(.tertiary)
-                .monospacedDigit()
+            Spacer(minLength: 0)
+            Button {
+                toggleCollapse(group.id)
+            } label: {
+                Image(systemName: collapsed ? "chevron.right" : "chevron.down")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(collapsed ? "Expand" : "Collapse")
         }
         .padding(.vertical, 2)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -370,6 +406,8 @@ struct SessionListView: View {
         }
         .dropDestination(for: SessionTransfer.self) { items, _ in
             for it in items { store.setGroup(sessionID: it.sessionID, to: group.id) }
+            collapsedGroups.remove(group.id)   // 拖入时自动展开，能看到刚放进来的会话
+            clearDropTarget()
             return !items.isEmpty
         } isTargeted: { targeted in
             setDropTarget(.group(group.id), active: targeted)
@@ -380,10 +418,7 @@ struct SessionListView: View {
     private var ungroupedHeader: some View {
         HStack {
             Text("Ungrouped")
-            Spacer()
-            Text("\(ungroupedSessions.count)")
-                .foregroundStyle(.tertiary)
-                .monospacedDigit()
+            Spacer(minLength: 0)
         }
         .padding(.vertical, 2)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -391,6 +426,7 @@ struct SessionListView: View {
         .background(dropHighlight(dropTarget == .ungrouped))
         .dropDestination(for: SessionTransfer.self) { items, _ in
             for it in items { store.setGroup(sessionID: it.sessionID, to: nil) }
+            clearDropTarget()
             return !items.isEmpty
         } isTargeted: { targeted in
             setDropTarget(.ungrouped, active: targeted)
@@ -408,6 +444,7 @@ struct SessionListView: View {
             .background(dropHighlight(dropTarget == .group(group.id)))
             .dropDestination(for: SessionTransfer.self) { items, _ in
                 for it in items { store.setGroup(sessionID: it.sessionID, to: group.id) }
+                clearDropTarget()
                 return !items.isEmpty
             } isTargeted: { targeted in
                 setDropTarget(.group(group.id), active: targeted)

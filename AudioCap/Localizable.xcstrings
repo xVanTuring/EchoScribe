@@ -331,6 +331,16 @@
         }
       }
     },
+    "Collapse": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "折叠"
+          }
+        }
+      }
+    },
     "Concurrent Jobs": {
       "localizations": {
         "zh-Hans": {
@@ -517,6 +527,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "为这个会话输入一个新名称"
+          }
+        }
+      }
+    },
+    "Expand": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "展开"
           }
         }
       }
