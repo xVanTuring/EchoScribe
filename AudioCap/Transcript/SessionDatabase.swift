@@ -69,6 +69,20 @@ final class SessionDatabase: @unchecked Sendable {
             }
         }
 
+        // 侧栏一层分组：sessionGroup 表存分组本身，session.groupId 指向所属分组
+        // （NULL = 未分组）。删除分组时把成员会话的 groupId 置空（不级联删会话）。
+        m.registerMigration("v3_add_groups") { db in
+            try db.create(table: "sessionGroup") { t in
+                t.primaryKey("id", .text)
+                t.column("name", .text).notNull()
+                t.column("createdAt", .double).notNull()
+            }
+            try db.alter(table: "session") { t in
+                t.add(column: "groupId", .text)
+                    .references("sessionGroup", onDelete: .setNull)
+            }
+        }
+
         return m
     }
 
@@ -126,6 +140,47 @@ final class SessionDatabase: @unchecked Sendable {
     func existingSessionIDs() throws -> Set<String> {
         try dbQueue.read { db in
             Set(try String.fetchAll(db, sql: "SELECT id FROM session"))
+        }
+    }
+
+    // MARK: - 分组读写
+
+    /// 所有分组，按 createdAt 升序（分组之间的显示顺序稳定，新建的排在后面）。
+    func loadGroups() throws -> [SessionGroup] {
+        try dbQueue.read { db in
+            try GroupRow.order(Column("createdAt")).fetchAll(db).map(Self.group(from:))
+        }
+    }
+
+    func insertGroup(_ group: SessionGroup) throws {
+        try dbQueue.write { db in try Self.groupRow(from: group).insert(db) }
+    }
+
+    /// 补录一个还不在库里的分组（从 groups.json 备份镜像重建 DB 时用）。已存在则跳过。
+    func importGroupIfAbsent(_ group: SessionGroup) throws {
+        try dbQueue.write { db in
+            guard try GroupRow.fetchOne(db, key: group.id.uuidString) == nil else { return }
+            try Self.groupRow(from: group).insert(db)
+        }
+    }
+
+    func renameGroup(_ id: UUID, name: String) throws {
+        try dbQueue.write { db in
+            try db.execute(sql: "UPDATE sessionGroup SET name = ? WHERE id = ?",
+                           arguments: [name, id.uuidString])
+        }
+    }
+
+    /// 删除分组：成员会话的 groupId 由外键 `onDelete: .setNull` 自动置空（会话本身保留）。
+    func deleteGroup(_ id: UUID) throws {
+        _ = try dbQueue.write { db in try GroupRow.deleteOne(db, key: id.uuidString) }
+    }
+
+    /// 把会话归入分组（groupID 为 nil 则移出分组）。不动 updatedAt——移动分组不改历史排序。
+    func setSessionGroup(_ sessionID: UUID, groupID: UUID?) throws {
+        try dbQueue.write { db in
+            try db.execute(sql: "UPDATE session SET groupId = ? WHERE id = ?",
+                           arguments: [groupID?.uuidString, sessionID.uuidString])
         }
     }
 
@@ -189,6 +244,14 @@ final class SessionDatabase: @unchecked Sendable {
         var createdAt: Double
         var updatedAt: Double
         var name: String?      // 用户自定义会话名；NULL = 未重命名
+        var groupId: String?   // 所属分组 id；NULL = 未分组
+    }
+
+    private struct GroupRow: Codable, FetchableRecord, PersistableRecord {
+        static let databaseTableName = "sessionGroup"
+        var id: String
+        var name: String
+        var createdAt: Double
     }
 
     private struct TakeRow: Codable, FetchableRecord, PersistableRecord {
@@ -217,7 +280,20 @@ final class SessionDatabase: @unchecked Sendable {
             source: encodeJSON(r.source),
             createdAt: r.createdAt.timeIntervalSince1970,
             updatedAt: r.updatedAt.timeIntervalSince1970,
-            name: r.customName
+            name: r.customName,
+            groupId: r.groupID?.uuidString
+        )
+    }
+
+    private static func groupRow(from g: SessionGroup) -> GroupRow {
+        GroupRow(id: g.id.uuidString, name: g.name, createdAt: g.createdAt.timeIntervalSince1970)
+    }
+
+    private static func group(from r: GroupRow) -> SessionGroup {
+        SessionGroup(
+            id: UUID(uuidString: r.id) ?? UUID(),
+            name: r.name,
+            createdAt: Date(timeIntervalSince1970: r.createdAt)
         )
     }
 
@@ -241,7 +317,8 @@ final class SessionDatabase: @unchecked Sendable {
             createdAt: Date(timeIntervalSince1970: s.createdAt),
             updatedAt: Date(timeIntervalSince1970: s.updatedAt),
             takes: takes,
-            customName: s.name
+            customName: s.name,
+            groupID: s.groupId.flatMap(UUID.init(uuidString:))
         )
     }
 

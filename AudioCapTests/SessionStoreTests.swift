@@ -355,4 +355,117 @@ final class SessionStoreTests: XCTestCase {
         XCTAssertEqual(decoded.customName, "会议记录")
         XCTAssertEqual(decoded.title, "会议记录")
     }
+
+    // MARK: - 分组
+
+    /// 新建分组 + 把会话移入；分组与会话的 groupID 都记在内存里。
+    func testCreateGroupAndAssignSession() {
+        let store = makeStore()
+        let session = store.create(mode: .offline, source: .liveCapture(processName: "Safari"))
+        let group = store.createGroup(name: "工作")
+        XCTAssertNotNil(group)
+        XCTAssertEqual(store.groups.count, 1)
+
+        store.setGroup(sessionID: session.id, to: group!.id)
+        XCTAssertEqual(store.session(session.id)?.groupID, group!.id)
+    }
+
+    /// 空名建组视为无效，返回 nil、不落库。
+    func testCreateGroupWithBlankNameFails() {
+        let store = makeStore()
+        XCTAssertNil(store.createGroup(name: "   "))
+        XCTAssertTrue(store.groups.isEmpty)
+    }
+
+    /// 分组与归属在重启后从 SQLite 恢复。
+    func testGroupsAndMembershipPersistAcrossReload() {
+        let store1 = makeStore()
+        let session = store1.create(mode: .offline, source: .liveCapture(processName: "Safari"))
+        let group = store1.createGroup(name: "工作")!
+        store1.setGroup(sessionID: session.id, to: group.id)
+
+        let store2 = makeStore()
+        store2.loadAll()
+
+        XCTAssertEqual(store2.groups.map(\.name), ["工作"])
+        XCTAssertEqual(store2.session(session.id)?.groupID, group.id)
+    }
+
+    /// 删除分组只删组本身：组内会话回落为未分组，会话本身保留。
+    func testDeleteGroupUngroupsSessionsButKeepsThem() {
+        let store = makeStore()
+        let session = store.create(mode: .offline, source: .liveCapture(processName: "Safari"))
+        let group = store.createGroup(name: "工作")!
+        store.setGroup(sessionID: session.id, to: group.id)
+
+        store.deleteGroup(group.id)
+
+        XCTAssertTrue(store.groups.isEmpty)
+        XCTAssertNotNil(store.session(session.id))          // 会话还在
+        XCTAssertNil(store.session(session.id)?.groupID)     // 但已未分组
+    }
+
+    /// 删除分组后重启：SQLite 外键 onDelete:.setNull 应让成员会话的 groupId 恢复为空。
+    func testDeleteGroupNullsMembershipAcrossReload() {
+        let store1 = makeStore()
+        let session = store1.create(mode: .offline, source: .liveCapture(processName: "Safari"))
+        let group = store1.createGroup(name: "工作")!
+        store1.setGroup(sessionID: session.id, to: group.id)
+        store1.deleteGroup(group.id)
+
+        let store2 = makeStore()
+        store2.loadAll()
+
+        XCTAssertTrue(store2.groups.isEmpty)
+        XCTAssertNil(store2.session(session.id)?.groupID)
+    }
+
+    /// 重命名分组在重启后保留。
+    func testRenameGroupPersists() {
+        let store1 = makeStore()
+        let group = store1.createGroup(name: "工作")!
+        store1.renameGroup(group.id, to: "会议")
+
+        let store2 = makeStore()
+        store2.loadAll()
+        XCTAssertEqual(store2.groups.first?.name, "会议")
+    }
+
+    /// 归属写进 session.json 备份镜像（可重建 DB）；分组本身写进 groups.json 备份镜像。
+    func testGroupIsMirroredToJSON() throws {
+        let store = makeStore()
+        let session = store.create(mode: .offline, source: .liveCapture(processName: "Safari"))
+        let group = store.createGroup(name: "工作")!
+        store.setGroup(sessionID: session.id, to: group.id)
+
+        let sessionJSON = store.directory(for: session.id).appendingPathComponent("session.json")
+        let decoded = try JSONDecoder.audioCap.decode(SessionRecord.self, from: Data(contentsOf: sessionJSON))
+        XCTAssertEqual(decoded.groupID, group.id)
+
+        let groupsJSON = store.sessionsRoot.appendingPathComponent("groups.json")
+        let groups = try JSONDecoder.audioCap.decode([SessionGroup].self, from: Data(contentsOf: groupsJSON))
+        XCTAssertEqual(groups.map(\.name), ["工作"])
+    }
+
+    /// DB 丢失、仅剩 JSON 备份镜像时：reconcile 能从 groups.json + session.json 把分组结构整套重建。
+    func testGroupsRebuiltFromJSONMirrorsAfterDBLoss() async throws {
+        let store1 = makeStore()
+        let session = store1.create(mode: .offline, source: .importedFile(originalName: "a.mp4"))
+        let take = try XCTUnwrap(store1.addTake(sessionID: session.id, audioFileName: "t.wav"))
+        store1.updateTake(sessionID: session.id, takeID: take.id) {
+            $0.segments = [TranscriptSegment(start: 0, end: 1, text: "hi")]
+            $0.status = .done
+        }
+        let group = store1.createGroup(name: "工作")!
+        store1.setGroup(sessionID: session.id, to: group.id)
+
+        // 删掉 SQLite 主存储，只留 JSON 备份镜像（session.json + groups.json）。
+        try FileManager.default.removeItem(at: store1.sessionsRoot.appendingPathComponent("sessions.sqlite"))
+
+        let store2 = makeStore()
+        store2.loadAll()
+
+        XCTAssertEqual(store2.groups.map(\.name), ["工作"])
+        XCTAssertEqual(store2.session(session.id)?.groupID, group.id)
+    }
 }

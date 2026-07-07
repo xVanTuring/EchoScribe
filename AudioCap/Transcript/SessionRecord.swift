@@ -1,5 +1,19 @@
 import Foundation
 
+/// 侧栏里的一层分组（文件夹）。会话通过 `SessionRecord.groupID` 归入某个分组；
+/// 分组只有名字，不嵌套（需求：一层即可）。id 稳定、createdAt 决定分组之间的显示顺序。
+struct SessionGroup: Codable, Identifiable, Hashable {
+    let id: UUID
+    var name: String
+    var createdAt: Date
+
+    init(id: UUID = UUID(), name: String, createdAt: Date) {
+        self.id = id
+        self.name = name
+        self.createdAt = createdAt
+    }
+}
+
 /// 一个 session 的来源：现场采集运行中的 App，或导入的音视频文件。
 enum SourceKind: Codable, Hashable {
     case liveCapture(processName: String)
@@ -79,10 +93,13 @@ struct SessionRecord: Codable, Identifiable, Hashable {
     /// 用户手动重命名的会话名。为 nil（未重命名）时 title 回落到来源名（进程名 / 导入文件名）。
     /// 可选属性：老版本 session.json 缺这个键也能正常解码（decodeIfPresent → nil）。
     var customName: String?
+    /// 所属分组的 id；nil = 未分组（侧栏顶部平铺）。分组本身存在 `SessionStore.groups`。
+    /// 同样是可选属性，老 session.json 缺键解码为 nil（未分组）。
+    var groupID: UUID?
 
     init(id: UUID = UUID(), mode: TranscriptionMode, source: SourceKind,
          createdAt: Date, updatedAt: Date, takes: [TakeRecord] = [],
-         customName: String? = nil) {
+         customName: String? = nil, groupID: UUID? = nil) {
         self.id = id
         self.mode = mode
         self.source = source
@@ -90,6 +107,7 @@ struct SessionRecord: Codable, Identifiable, Hashable {
         self.updatedAt = updatedAt
         self.takes = takes
         self.customName = customName
+        self.groupID = groupID
     }
 
     var title: String { customName ?? source.title }

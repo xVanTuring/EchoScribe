@@ -19,6 +19,13 @@ struct SessionListView: View {
     @State private var renamingSessionID: UUID?
     @State private var renameDraft = ""
 
+    // 分组：新建分组 alert（可携带一个待移入的会话）、重命名分组 alert。
+    @State private var isCreatingGroup = false
+    @State private var groupNameDraft = ""
+    @State private var moveToNewGroupSession: UUID?
+    @State private var renamingGroupID: UUID?
+    @State private var groupRenameDraft = ""
+
     private var selectedSessionProgress: Double? {
         guard let selection else { return nil }
         return store.session(selection)?.overallProgressFraction
@@ -32,23 +39,50 @@ struct SessionListView: View {
         )
     }
 
+    private var isRenamingGroupBinding: Binding<Bool> {
+        Binding(
+            get: { renamingGroupID != nil },
+            set: { if !$0 { renamingGroupID = nil } }
+        )
+    }
+
+    // MARK: - 分组分桶
+
+    private var groupedIDs: Set<UUID> { Set(store.groups.map(\.id)) }
+
+    /// 未分组会话（含 groupID 指向已删除分组的防御性回落）：平铺在侧栏顶部。
+    private var ungroupedSessions: [SessionRecord] {
+        store.sessions.filter { $0.groupID == nil || !groupedIDs.contains($0.groupID!) }
+    }
+
+    /// 某分组内的会话，沿用 store.sessions 的 updatedAt 倒序。
+    private func sessions(in group: SessionGroup) -> [SessionRecord] {
+        store.sessions.filter { $0.groupID == group.id }
+    }
+
     var body: some View {
         NavigationSplitView {
-            List(store.sessions, selection: $selection) { session in
-                SessionRow(session: session)
-                    .contextMenu {
-                        Button("Rename") {
-                            renameDraft = session.title
-                            renamingSessionID = session.id
+            List(selection: $selection) {
+                // 未分组会话平铺在顶部；每个分组是一个可折叠的 Section。
+                ForEach(ungroupedSessions) { session in
+                    sessionRow(session)
+                }
+                ForEach(store.groups) { group in
+                    Section {
+                        let members = sessions(in: group)
+                        if members.isEmpty {
+                            Text("Empty group — move sessions here")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        } else {
+                            ForEach(members) { session in
+                                sessionRow(session)
+                            }
                         }
-                        Button("Show in Finder") {
-                            NSWorkspace.shared.activateFileViewerSelecting([store.directory(for: session.id)])
-                        }
-                        Button("Delete", role: .destructive) {
-                            store.delete(sessionID: session.id)
-                            if selection == session.id { selection = nil }
-                        }
+                    } header: {
+                        groupHeader(group)
                     }
+                }
             }
             // 提交时用 renamingSessionID 定位要改的会话。
             .alert("Rename Session", isPresented: isRenamingBinding) {
@@ -62,6 +96,26 @@ struct SessionListView: View {
                 }
             } message: {
                 Text("Enter a new name for this session")
+            }
+            // 新建分组：若 moveToNewGroupSession 有值，建好后顺带把那个会话移进去。
+            .alert("New Group", isPresented: $isCreatingGroup) {
+                TextField("Group Name", text: $groupNameDraft)
+                Button("Cancel", role: .cancel) { moveToNewGroupSession = nil }
+                Button("Create") {
+                    if let group = store.createGroup(name: groupNameDraft),
+                       let sid = moveToNewGroupSession {
+                        store.setGroup(sessionID: sid, to: group.id)
+                    }
+                    moveToNewGroupSession = nil
+                }
+            }
+            .alert("Rename Group", isPresented: isRenamingGroupBinding) {
+                TextField("Group Name", text: $groupRenameDraft)
+                Button("Cancel", role: .cancel) { renamingGroupID = nil }
+                Button("Save") {
+                    if let id = renamingGroupID { store.renameGroup(id, to: groupRenameDraft) }
+                    renamingGroupID = nil
+                }
             }
             .overlay {
                 if store.sessions.isEmpty {
@@ -125,6 +179,79 @@ struct SessionListView: View {
                 } description: {
                     Text("Select a session on the left to view its details, or tap + to start a new one")
                 }
+            }
+        }
+    }
+
+    // MARK: - 行 / 分组头
+
+    /// 一行会话（含右键菜单：重命名 / 移动到分组 / 在访达显示 / 删除）。
+    private func sessionRow(_ session: SessionRecord) -> some View {
+        SessionRow(session: session)
+            .contextMenu {
+                Button("Rename") {
+                    renameDraft = session.title
+                    renamingSessionID = session.id
+                }
+                moveToGroupMenu(session)
+                Button("Show in Finder") {
+                    NSWorkspace.shared.activateFileViewerSelecting([store.directory(for: session.id)])
+                }
+                Button("Delete", role: .destructive) {
+                    store.delete(sessionID: session.id)
+                    if selection == session.id { selection = nil }
+                }
+            }
+    }
+
+    /// 「移动到分组」子菜单：新建分组、切到已有分组（打勾表示当前所属）、移出分组。
+    @ViewBuilder
+    private func moveToGroupMenu(_ session: SessionRecord) -> some View {
+        Menu("Move to Group") {
+            Button("New Group…") {
+                moveToNewGroupSession = session.id
+                groupNameDraft = ""
+                isCreatingGroup = true
+            }
+            if !store.groups.isEmpty {
+                Divider()
+                ForEach(store.groups) { group in
+                    Button {
+                        store.setGroup(sessionID: session.id, to: group.id)
+                    } label: {
+                        if session.groupID == group.id {
+                            Label(group.name, systemImage: "checkmark")
+                        } else {
+                            Text(group.name)
+                        }
+                    }
+                }
+            }
+            if session.groupID != nil {
+                Divider()
+                Button("Remove from Group") {
+                    store.setGroup(sessionID: session.id, to: nil)
+                }
+            }
+        }
+    }
+
+    /// 分组 Section 的头：名字 + 成员数，右键可重命名 / 删除分组（删组不删会话）。
+    private func groupHeader(_ group: SessionGroup) -> some View {
+        HStack {
+            Text(group.name)
+            Spacer()
+            Text("\(sessions(in: group).count)")
+                .foregroundStyle(.tertiary)
+                .monospacedDigit()
+        }
+        .contextMenu {
+            Button("Rename Group") {
+                groupRenameDraft = group.name
+                renamingGroupID = group.id
+            }
+            Button("Delete Group", role: .destructive) {
+                store.deleteGroup(group.id)
             }
         }
     }

@@ -18,6 +18,8 @@ import OSLog
 final class SessionStore {
 
     private(set) var sessions: [SessionRecord] = []
+    /// 侧栏一层分组，按 createdAt 升序。会话通过 `SessionRecord.groupID` 归入分组。
+    private(set) var groups: [SessionGroup] = []
 
     private let logger = Logger(subsystem: kAppSubsystem, category: "SessionStore")
     private let fm = FileManager.default
@@ -30,6 +32,8 @@ final class SessionStore {
 
     private static let sessionFileName = "session.json"
     private static let databaseFileName = "sessions.sqlite"
+    /// 分组的 JSON 备份镜像（跟 session.json 一样是可读/可重建 DB 的备份），放 Sessions 根目录。
+    private static let groupsFileName = "groups.json"
 
     /// root 为 nil 时用真实的 Application Support 目录；测试传一个临时目录进来，
     /// 不碰用户真实数据。
@@ -56,7 +60,11 @@ final class SessionStore {
     // MARK: - 加载
 
     func loadAll() {
+        // 分组要先于会话补录：会话的 groupId 是引用 sessionGroup 的外键，
+        // DB 被重建时若先插带 groupId 的会话、分组还没建，会触发外键约束失败。
+        reconcileOrphanGroups()
         reconcileOrphanJSON()
+        groups = (try? db?.loadGroups()) ?? []
         var loaded = (try? db?.loadLightSessions()) ?? []
 
         // 上次异常退出可能把某个 take 卡在进行中。区分能不能重连：
@@ -148,6 +156,51 @@ final class SessionStore {
         mirror(sessionID)
     }
 
+    // MARK: - 分组（侧栏一层文件夹）
+
+    /// 新建分组。名字去首尾空白，为空则不建（返回 nil）。分组之间按 createdAt 升序排。
+    @discardableResult
+    func createGroup(name: String) -> SessionGroup? {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let group = SessionGroup(name: trimmed, createdAt: .now)
+        groups.append(group)
+        try? db?.insertGroup(group)
+        mirrorGroups()
+        return group
+    }
+
+    /// 重命名分组。去首尾空白，空名忽略（不清除分组）。
+    func renameGroup(_ id: UUID, to newName: String) {
+        let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let idx = groups.firstIndex(where: { $0.id == id }) else { return }
+        guard groups[idx].name != trimmed else { return }
+        groups[idx].name = trimmed
+        try? db?.renameGroup(id, name: trimmed)
+        mirrorGroups()
+    }
+
+    /// 删除分组：**只删分组**，组内会话变为未分组（保留会话本身，回到侧栏顶部平铺）。
+    func deleteGroup(_ id: UUID) {
+        groups.removeAll { $0.id == id }
+        // DB 端靠外键 onDelete:.setNull 把成员会话 groupId 置空；内存与 JSON 镜像同步更新。
+        try? db?.deleteGroup(id)
+        for i in sessions.indices where sessions[i].groupID == id {
+            sessions[i].groupID = nil
+            mirror(sessions[i].id)
+        }
+        mirrorGroups()
+    }
+
+    /// 把会话归入分组（groupID 为 nil 则移出分组）。不 bump updatedAt——移动分组不改历史排序。
+    func setGroup(sessionID: UUID, to groupID: UUID?) {
+        guard let idx = sessions.firstIndex(where: { $0.id == sessionID }) else { return }
+        guard sessions[idx].groupID != groupID else { return }
+        sessions[idx].groupID = groupID
+        try? db?.setSessionGroup(sessionID, groupID: groupID)
+        mirror(sessionID)
+    }
+
     /// 实时录制途中把当前草稿字幕/时长写进**内存记录**驱动详情页实时刷新——刻意**不落 SQLite、
     /// 不 bump updatedAt、不写 JSON 镜像**：录制中的 take 崩溃即弃（音频 PCM 也只在内存里，loadAll
     /// 会把中断的 .recording 标失败），无需持久化；停止时才由 finalize 走 updateTake 落盘为权威结果。
@@ -235,7 +288,35 @@ final class SessionStore {
         }
     }
 
+    /// 跟磁盘上的 `groups.json` 备份镜像对账：把里面**还没进 SQLite** 的分组补录进库
+    /// （DB 被删/重建时，配合各 session.json 里携带的 groupID，把分组结构整套恢复回来）。
+    private func reconcileOrphanGroups() {
+        guard let db else { return }
+        let url = sessionsRoot.appendingPathComponent(Self.groupsFileName)
+        guard let data = try? Data(contentsOf: url),
+              let stored = try? JSONDecoder.audioCap.decode([SessionGroup].self, from: data) else { return }
+        for group in stored {
+            do {
+                try db.importGroupIfAbsent(group)
+            } catch {
+                logger.error("Failed to backfill group \(group.id, privacy: .public): \(error, privacy: .public)")
+            }
+        }
+    }
+
     // MARK: - JSON 备份镜像
+
+    /// 把当前所有分组（DB 权威）写成 `groups.json` 备份镜像。分组变动时调用（新建/改名/删除）。
+    private func mirrorGroups() {
+        guard let stored = try? db?.loadGroups(),
+              let data = try? JSONEncoder.audioCap.encode(stored) else { return }
+        do {
+            try fm.createDirectory(at: sessionsRoot, withIntermediateDirectories: true)
+            try data.write(to: sessionsRoot.appendingPathComponent(Self.groupsFileName), options: .atomic)
+        } catch {
+            logger.error("Failed to write groups.json backup mirror: \(error, privacy: .public)")
+        }
+    }
 
     /// 从 SQLite（主存储，权威）读回该会话的完整记录，写成 `session.json` 备份镜像。
     /// 同步执行但只在结构性变化时调用（见 updateTake），不在进度热路径上。
