@@ -118,7 +118,10 @@ struct MainView: View {
     }
 
     private func startQuickRecord(pid: pid_t) async {
-        // 拾取到的是窗口 owner 的 pid；在可采集进程列表里按 pid 匹配（AudioProcess.id 即 pid）。
+        // 拾取到的是窗口 owner 的 pid。先取该 App 的 bundle id，再解析成真正可采集音频的进程
+        // （Chrome 等把音频放在 helper 子进程，按 bundle 匹配正在发声的那个，见 resolveCaptureProcess）。
+        let ownerBundle = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier
+
         let controller = AudioProcessController()
         controller.activate()
         var tries = 0
@@ -126,7 +129,9 @@ struct MainView: View {
             try? await Task.sleep(for: .milliseconds(50))
             tries += 1
         }
-        guard let process = controller.processes.first(where: { $0.id == pid }) else {
+        guard let process = AudioProcessController.resolveCaptureProcess(
+            ownerPID: pid, ownerBundleID: ownerBundle, in: controller.processes
+        ) else {
             quickRecordError = String(localized: "This window's app can't be captured for audio.")
             return
         }

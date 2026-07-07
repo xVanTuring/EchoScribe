@@ -114,6 +114,32 @@ final class AudioProcessController {
 
 }
 
+extension AudioProcessController {
+    /// 把「选中窗口的 owner pid + 其 bundle id」解析成真正可采集音频的进程。
+    ///
+    /// 多数 App 窗口进程就是发声进程，精确 pid 命中即可；但 Chrome/Edge 等把音频放在独立的
+    /// helper / audio-service **子进程**里（bundle 形如 `com.google.Chrome.helper`，pid 与主进程不同），
+    /// 按主进程 pid 采不到声。于是在**同一 App**（bundle 相等或以 `<bundle>.` 为前缀的子进程）里，
+    /// 优先挑**正在发声**的那个作为采集目标；没有在发声的再回落到精确 pid / 同族任意一个。
+    ///
+    /// 纯函数（不碰实例/actor 状态），标 `nonisolated` 以便在任意上下文（含单元测试）直接调用。
+    nonisolated static func resolveCaptureProcess(ownerPID: pid_t, ownerBundleID: String?, in processes: [AudioProcess]) -> AudioProcess? {
+        let exact = processes.first { $0.id == ownerPID }
+        let bundle = (ownerBundleID?.isEmpty == false ? ownerBundleID : nil) ?? exact?.bundleID
+
+        if let bundle, !bundle.isEmpty {
+            let family = processes.filter { p in
+                guard let b = p.bundleID, !b.isEmpty else { return false }
+                return b == bundle || b.hasPrefix(bundle + ".")
+            }
+            if let active = family.first(where: { $0.audioActive }) { return active }
+            if let exact { return exact }
+            if let any = family.first { return any }
+        }
+        return exact
+    }
+}
+
 private extension AudioProcess {
     init(app: NSRunningApplication, objectID: AudioObjectID) {
         let name = app.localizedName ?? app.bundleURL?.deletingPathExtension().lastPathComponent ?? app.bundleIdentifier?.components(separatedBy: ".").last ?? "Unknown \(app.processIdentifier)"
