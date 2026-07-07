@@ -321,6 +321,16 @@
         }
       }
     },
+    "Click a window to record it · Esc to cancel": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点击一个窗口即可录制 · Esc 取消"
+          }
+        }
+      }
+    },
     "Close": {
       "localizations": {
         "zh-Hans": {
@@ -1181,6 +1191,16 @@
         }
       }
     },
+    "OK": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "好"
+          }
+        }
+      }
+    },
     "Offline": {
       "localizations": {
         "zh-Hans": {
@@ -1367,6 +1387,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "排队中…"
+          }
+        }
+      }
+    },
+    "Quick Record": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "快捷录制"
+          }
+        }
+      }
+    },
+    "Quick record — pick a window to start capturing it right away": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "快捷录制——点选一个窗口即刻开始录制"
           }
         }
       }
@@ -1857,6 +1897,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "本地引擎在进程内跑 Qwen3-ASR（MLX/Metal），无需后端。先自行下载模型（0.6B 4bit 约 1.8G + 对齐模型），把每个模型的 config.json、*.safetensors、tokenizer 文件放进各自的文件夹，再在这里选择目录。模型 ID 决定 0.6B/1.7B 与量化位宽的识别，需与所下模型一致。"
+          }
+        }
+      }
+    },
+    "This window's app can't be captured for audio.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该窗口所属的 App 无法采集音频。"
           }
         }
       }

@@ -32,6 +32,7 @@ struct SessionListView: View {
     let live: LiveCaptureController
     @Binding var selection: UUID?
     let onNew: () -> Void
+    let onQuickRecord: () -> Void
     let onOpenSettings: () -> Void
 
     @State private var isDropTargeted = false
@@ -183,9 +184,9 @@ struct SessionListView: View {
                 }
             }
             .navigationTitle("EchoScribe")
-            // 给侧栏一个最小列宽：工具栏按钮（＋ / 批量导出 / 设置）挤在侧栏这段有限宽度里，
-            // 列一窄它们就折叠进「>>」溢出菜单。定住最小宽度，保证这几个操作按钮一直平铺可见。
-            .navigationSplitViewColumnWidth(min: 280, ideal: 300)
+            // 给侧栏一个最小列宽：工具栏按钮（快捷录制 / ＋ / 批量导出 / 设置）挤在侧栏这段有限
+            // 宽度里，列一窄就折叠进「>>」溢出菜单。定住最小宽度，保证这几个操作按钮一直平铺可见。
+            .navigationSplitViewColumnWidth(min: 320, ideal: 340)
             // 侧栏底部固定一个「新建分组」入口（macOS 惯例，如「备忘录」的新建文件夹）：
             // moveToNewGroupSession = nil → 只建空分组，不携带会话；建好后右键分组头改名/删除、
             // 或右键会话「移动到分组」把它放进来。
@@ -221,6 +222,12 @@ struct SessionListView: View {
                                 .foregroundStyle(.secondary)
                         }
                     }
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    Button(action: onQuickRecord) {
+                        Label("Quick Record", systemImage: "record.circle")
+                    }
+                    .help("Quick record — pick a window to start capturing it right away")
                 }
                 ToolbarItem(placement: .primaryAction) {
                     Button(action: onNew) { Label("New", systemImage: "plus") }

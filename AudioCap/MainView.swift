@@ -17,6 +17,7 @@ struct MainView: View {
     @State private var showSettings = false
     @State private var showResumeBanner = false
     @State private var interruptedCount = 0
+    @State private var quickRecordError: String?
 
     init() {
         let config = ASRConfig()
@@ -35,6 +36,7 @@ struct MainView: View {
             live: live,
             selection: $selectedSessionID,
             onNew: { showCapture = true },
+            onQuickRecord: quickRecord,
             onOpenSettings: { showSettings = true }
         )
         // 停止后 tap 仍 attach（留着「再录一段」）；一旦切走这个已停录的会话，就释放采集资源。
@@ -93,6 +95,48 @@ struct MainView: View {
         }
         .sheet(isPresented: $showSettings) {
             SettingsView(config: config)
+        }
+        .alert("Quick Record", isPresented: Binding(
+            get: { quickRecordError != nil },
+            set: { if !$0 { quickRecordError = nil } }
+        )) {
+            Button("OK", role: .cancel) { quickRecordError = nil }
+        } message: {
+            Text(quickRecordError ?? "")
+        }
+    }
+
+    // MARK: - 快捷录制
+
+    /// 快捷录制：进入「选窗口」拾取模式，选中哪个窗口就用默认配置（实时 + 转写）直接开录那个 App。
+    /// 省掉「选模式 → 选进程 → 开始」三步。
+    private func quickRecord() {
+        WindowPicker().begin { pid in
+            guard let pid else { return }   // 取消
+            Task { await startQuickRecord(pid: pid) }
+        }
+    }
+
+    private func startQuickRecord(pid: pid_t) async {
+        // 拾取到的是窗口 owner 的 pid；在可采集进程列表里按 pid 匹配（AudioProcess.id 即 pid）。
+        let controller = AudioProcessController()
+        controller.activate()
+        var tries = 0
+        while controller.processes.isEmpty, tries < 20 {
+            try? await Task.sleep(for: .milliseconds(50))
+            tries += 1
+        }
+        guard let process = controller.processes.first(where: { $0.id == pid }) else {
+            quickRecordError = String(localized: "This window's app can't be captured for audio.")
+            return
+        }
+        live.attach(process: process, mode: .realtime, saveToFile: false, transcribe: true)
+        do {
+            try live.startTake()
+            selectedSessionID = live.sessionID
+        } catch {
+            live.detach()
+            quickRecordError = error.localizedDescription
         }
     }
 }
