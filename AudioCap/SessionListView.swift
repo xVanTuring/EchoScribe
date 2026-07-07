@@ -144,6 +144,9 @@ struct SessionListView: View {
                 }
             }
             .navigationTitle("EchoScribe")
+            // 给侧栏一个最小列宽：工具栏按钮（＋ / 批量导出 / 设置）挤在侧栏这段有限宽度里，
+            // 列一窄它们就折叠进「>>」溢出菜单。定住最小宽度，保证这几个操作按钮一直平铺可见。
+            .navigationSplitViewColumnWidth(min: 280, ideal: 300)
             .sheet(isPresented: $showBatchExport) {
                 BatchExportView(store: store) { showBatchExport = false }
             }
