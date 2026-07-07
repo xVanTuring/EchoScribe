@@ -1,6 +1,16 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%lld selected": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已选 %lld 项"
+          }
+        }
+      }
+    },
     "%lld unfinished tasks from the last unexpected exit": {
       "localizations": {
         "zh-Hans": {
@@ -171,6 +181,16 @@
         }
       }
     },
+    "Batch Export": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "批量导出"
+          }
+        }
+      }
+    },
     "Bring Back Here": {
       "localizations": {
         "zh-Hans": {
@@ -257,6 +277,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "选择转录模式"
+          }
+        }
+      }
+    },
+    "Choose a folder to export the selected transcripts": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择用于导出所选转写记录的文件夹"
           }
         }
       }
@@ -367,6 +397,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "已拒绝"
+          }
+        }
+      }
+    },
+    "Deselect All": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消全选"
           }
         }
       }
@@ -531,6 +571,36 @@
         }
       }
     },
+    "Export subtitles/text for multiple sessions at once": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一次性导出多个会话的字幕/文本"
+          }
+        }
+      }
+    },
+    "Exported %lld, failed %lld": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已导出 %lld 条，失败 %lld 条"
+          }
+        }
+      }
+    },
+    "Export…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出…"
+          }
+        }
+      }
+    },
     "Extracting Audio": {
       "localizations": {
         "zh-Hans": {
@@ -637,6 +707,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "悬浮字幕"
+          }
+        }
+      }
+    },
+    "Format": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "格式"
           }
         }
       }
@@ -1021,6 +1101,16 @@
         }
       }
     },
+    "No finished sessions to export": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有可导出的已完成会话"
+          }
+        }
+      }
+    },
     "No local model folder selected — configure it in Settings": {
       "localizations": {
         "zh-Hans": {
@@ -1157,6 +1247,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "权限"
+          }
+        }
+      }
+    },
+    "Plain Text": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "纯文本"
           }
         }
       }
@@ -1461,12 +1561,32 @@
         }
       }
     },
+    "SRT Subtitles": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SRT 字幕"
+          }
+        }
+      }
+    },
     "Save": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "保存"
+          }
+        }
+      }
+    },
+    "Select All": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全选"
           }
         }
       }
@@ -1487,6 +1607,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "从左侧选择会话查看详情，或点 ＋ 新建"
+          }
+        }
+      }
+    },
+    "Select sessions to export their transcripts": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择要导出转写记录的会话"
           }
         }
       }
@@ -1871,6 +2001,16 @@
         }
       }
     },
+    "Untitled": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未命名"
+          }
+        }
+      }
+    },
     "Upload the full recording afterward — higher accuracy (vLLM OpenAI-compatible API)": {
       "localizations": {
         "zh-Hans": {
@@ -1897,6 +2037,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "上传中 "
+          }
+        }
+      }
+    },
+    "VTT Subtitles": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VTT 字幕"
           }
         }
       }

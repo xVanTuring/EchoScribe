@@ -14,6 +14,7 @@ struct SessionListView: View {
     let onOpenSettings: () -> Void
 
     @State private var isDropTargeted = false
+    @State private var showBatchExport = false
 
     // 重命名会话：右键菜单触发一个带输入框的 alert。
     @State private var renamingSessionID: UUID?
@@ -143,6 +144,9 @@ struct SessionListView: View {
                 }
             }
             .navigationTitle("EchoScribe")
+            .sheet(isPresented: $showBatchExport) {
+                BatchExportView(store: store) { showBatchExport = false }
+            }
             .toolbar {
                 // 当前选中会话的上传/转写进度——放工具栏而不是详情页正文里，
                 // 这样滚动详情内容时也一直看得到。
@@ -160,6 +164,12 @@ struct SessionListView: View {
                 ToolbarItem(placement: .primaryAction) {
                     Button(action: onNew) { Label("New", systemImage: "plus") }
                         .help("New recording or file import")
+                }
+                ToolbarItem {
+                    Button { showBatchExport = true } label: {
+                        Label("Batch Export", systemImage: "square.and.arrow.up.on.square")
+                    }
+                    .help("Export subtitles/text for multiple sessions at once")
                 }
                 ToolbarItem {
                     Button(action: onOpenSettings) { Label("Settings", systemImage: "gearshape") }
