@@ -1871,6 +1871,16 @@
         }
       }
     },
+    "That app isn't running — can't record another take.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该应用未在运行——无法再录一段。"
+          }
+        }
+      }
+    },
     "The file contains no usable audio track": {
       "localizations": {
         "zh-Hans": {

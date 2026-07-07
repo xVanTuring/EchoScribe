@@ -138,6 +138,13 @@ extension AudioProcessController {
         }
         return exact
     }
+
+    /// 按进程名找可采集进程（历史「再录一段」用：会话只存了源进程名，据此重新解析当前在跑的进程）。
+    /// 同名多个时优先正在发声的那个。找不到（App 没在跑）返回 nil。
+    nonisolated static func resolveByName(_ name: String, in processes: [AudioProcess]) -> AudioProcess? {
+        let matches = processes.filter { $0.name == name }
+        return matches.first(where: { $0.audioActive }) ?? matches.first
+    }
 }
 
 private extension AudioProcess {

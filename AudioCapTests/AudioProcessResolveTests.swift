@@ -59,4 +59,24 @@ final class AudioProcessResolveTests: XCTestCase {
         let r = AudioProcessController.resolveCaptureProcess(ownerPID: 100, ownerBundleID: nil, in: apps)
         XCTAssertEqual(r?.id, 100)
     }
+
+    // MARK: - resolveByName（历史「再录一段」按进程名重新解析）
+
+    func testResolveByNamePrefersAudioActive() {
+        let apps = [proc(100, "com.a", audioActive: false).renamed("Firefox"),
+                    proc(101, "com.a", audioActive: true).renamed("Firefox")]
+        let r = AudioProcessController.resolveByName("Firefox", in: apps)
+        XCTAssertEqual(r?.id, 101)
+    }
+
+    func testResolveByNameReturnsNilWhenAbsent() {
+        let apps = [proc(100, "com.a").renamed("Safari")]
+        XCTAssertNil(AudioProcessController.resolveByName("Firefox", in: apps))
+    }
+}
+
+private extension AudioProcess {
+    func renamed(_ newName: String) -> AudioProcess {
+        var copy = self; copy.name = newName; return copy
+    }
 }

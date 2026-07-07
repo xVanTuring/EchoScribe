@@ -33,12 +33,15 @@ final class SessionRecordingController {
     private var currentTakeFileName: String?
 
     init(mode: TranscriptionMode, processName: String, store: SessionStore, runner: TakeTranscriptionRunner,
-         realtimeClient: QwenStreamingClient? = nil) {
+         realtimeClient: QwenStreamingClient? = nil, existingSessionID: UUID? = nil) {
         self.mode = mode
         self.processName = processName
         self.store = store
         self.runner = runner
         self.realtimeClient = realtimeClient
+        // 传入已存在的会话 id = 挂到那个会话上继续追加 take（时间轴连续），而不是新建会话。
+        // 用于历史里「再录一段」：源进程重新挂载后，新 take 落进原会话。
+        self.sessionID = existingSessionID
     }
 
     /// Start 按钮按下时、在 recorder.start() 之前调用：清空累积 buffer，新建一个 take。

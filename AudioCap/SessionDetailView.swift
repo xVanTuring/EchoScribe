@@ -14,6 +14,8 @@ struct SessionDetailView: View {
 
     @State private var exportError: String?
     @State private var recordError: String?
+    /// 历史会话「再录一段」正在重新解析/挂载源进程时置真，避免重复点击。
+    @State private var isPreparingTake = false
 
     /// 这个会话是不是正被 live 采集编排器录着（当前 take 正在录音）。
     private var isLiveRecording: Bool { live.isRecording && live.sessionID == sessionID }
@@ -29,10 +31,6 @@ struct SessionDetailView: View {
                     header(session)
                 }
 
-                // 录完一段、tap 还挂着：给「再录一段 / 结束」。（结束 = 释放采集资源）
-                if isAttachedIdle {
-                    attachedControls()
-                }
                 if let recordError {
                     Label(recordError, systemImage: "exclamationmark.triangle")
                         .font(.caption).foregroundStyle(.red)
@@ -98,23 +96,46 @@ struct SessionDetailView: View {
         }
     }
 
-    /// 录完一段、tap 仍挂着时的控制：在同一会话上再录一段（时间轴连续），或结束释放采集资源。
-    private func attachedControls() -> some View {
-        HStack(spacing: 10) {
-            Button {
-                do {
-                    recordError = nil
-                    try live.recordAnotherTake()
-                } catch {
-                    recordError = error.localizedDescription
-                }
-            } label: {
-                Label("Record Another Take", systemImage: "record.circle")
-            }
-            Button("Finish") { live.detach() }
-            Spacer()
+    /// 「再录一段」是否可用：仅 live-capture（非导入文件）会话、且当前没在录这个会话时。
+    /// 刚停还挂着（走快路径）或历史已完成（重新挂载源进程）都可用。
+    private func canRecordAnother(_ session: SessionRecord) -> Bool {
+        guard case .liveCapture = session.source else { return false }
+        if isLiveRecording { return false }
+        return isAttachedIdle || isPlayable(session)
+    }
+
+    /// 在这个会话上再录一段（时间轴连续追加）。
+    /// 仍挂着这个会话（刚停）→ 直接追加；否则按会话里存的源进程名重新挂载当前在跑的进程再录。
+    private func recordAnother(_ session: SessionRecord) {
+        recordError = nil
+        // 快路径：tap 还挂在这个会话上，直接追加。
+        if isAttachedIdle {
+            do { try live.recordAnotherTake() } catch { recordError = error.localizedDescription }
+            return
         }
-        .font(.callout)
+        // 历史会话：重新解析源进程（按名字），挂到「同一个会话」上追加 take。
+        guard case .liveCapture(let processName) = session.source else { return }
+        isPreparingTake = true
+        Task {
+            let controller = AudioProcessController()
+            controller.activate()
+            var tries = 0
+            while controller.processes.isEmpty, tries < 20 {
+                try? await Task.sleep(for: .milliseconds(50))
+                tries += 1
+            }
+            isPreparingTake = false
+            guard let process = AudioProcessController.resolveByName(processName, in: controller.processes) else {
+                recordError = String(localized: "That app isn't running — can't record another take.")
+                return
+            }
+            live.attach(process: process, mode: session.mode, saveToFile: false,
+                        transcribe: session.mode == .realtime, existingSessionID: session.id)
+            do { try live.startTake() } catch {
+                live.detach()
+                recordError = error.localizedDescription
+            }
+        }
     }
 
     private func header(_ session: SessionRecord) -> some View {
@@ -137,17 +158,16 @@ struct SessionDetailView: View {
                 .foregroundStyle(.secondary)
             }
             Spacer()
-            if session.takes.count == 1, let take = session.takes.first {
-                actionButton(session: session, take: take)
-            }
-            if session.mode == .realtime, isPlayable(session) {
-                Button {
-                    runner.retranscribeOffline(sessionID: session.id, store: store)
-                } label: {
-                    Label("High-Accuracy Offline Re-transcribe", systemImage: "wand.and.stars")
+            // 再录一段：live-capture 会话、当前没在录时始终可用（历史会话点击时重新挂载源进程、
+            // 追加到同一会话，时间轴连续）。放第一行，不再依赖「刚停还挂着」的临时状态。
+            if canRecordAnother(session) {
+                Button { recordAnother(session) } label: {
+                    Label("Record Another Take", systemImage: "record.circle")
                 }
-                .help("The live captions' timeline is a draft estimated from recording time. Offline re-transcription replaces it with the server's sentence-level timestamps for higher accuracy.")
+                .disabled(isPreparingTake)
             }
+            // 重新转写：一个按钮，按模式选动作（realtime = 离线高精度重转；offline = 重跑；失败 = Retry）。
+            retranscribeButton(session)
             if isPlayable(session) {
                 Menu {
                     Button("Export SRT Subtitles…") { export(session, as: .srt) }
@@ -157,6 +177,29 @@ struct SessionDetailView: View {
                     Label("Export", systemImage: "square.and.arrow.up")
                 }
             }
+        }
+    }
+
+    /// 「重新转写」单按钮：realtime 走离线高精度重转（替换草稿时间轴）；offline 单 take 重跑离线；
+    /// 单 take 失败则显示 Retry。多 take 的离线会话由下面每条 takeRow 各自的按钮处理，这里不重复。
+    @ViewBuilder
+    private func retranscribeButton(_ session: SessionRecord) -> some View {
+        if session.takes.count == 1, let take = session.takes.first, case .failed = take.status {
+            Button("Retry") { runner.retry(sessionID: session.id, take: take, store: store) }
+        } else if session.mode == .realtime, isPlayable(session) {
+            Button {
+                runner.retranscribeOffline(sessionID: session.id, store: store)
+            } label: {
+                Label("Re-transcribe", systemImage: "wand.and.stars")
+            }
+            .help("The live captions' timeline is a draft estimated from recording time. Offline re-transcription replaces it with the server's sentence-level timestamps for higher accuracy.")
+        } else if session.mode == .offline, session.takes.count == 1, let take = session.takes.first, isPlayable(session) {
+            Button {
+                runner.retry(sessionID: session.id, take: take, store: store)
+            } label: {
+                Label("Re-transcribe", systemImage: "arrow.triangle.2.circlepath")
+            }
+            .help("Re-run offline transcription for this recording.")
         }
     }
 

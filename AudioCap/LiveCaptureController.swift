@@ -63,7 +63,10 @@ final class LiveCaptureController {
     ///
     /// `transcribe` 仅对实时模式有意义：`false` = 「仅录音」，不建流式客户端、不实时转写，停止后也不自动转写
     /// （录音照常存盘，用户可事后在会话里手动转写）。离线模式忽略此参数（本来就是停止后再整段转写）。
-    func attach(process: AudioProcess, mode: TranscriptionMode, saveToFile: Bool, transcribe: Bool = true) {
+    /// `existingSessionID` 非 nil 时，采集挂到那个已存在的会话上继续追加 take（时间轴连续），
+    /// 而不是新建会话——用于历史里「再录一段」（源进程重新挂载后新 take 落进原会话）。
+    func attach(process: AudioProcess, mode: TranscriptionMode, saveToFile: Bool, transcribe: Bool = true,
+                existingSessionID: UUID? = nil) {
         detach()
 
         self.mode = mode
@@ -85,7 +88,8 @@ final class LiveCaptureController {
         }
 
         sessionController = SessionRecordingController(
-            mode: mode, processName: process.name, store: store, runner: runner, realtimeClient: realtime
+            mode: mode, processName: process.name, store: store, runner: runner,
+            realtimeClient: realtime, existingSessionID: existingSessionID
         )
 
         createRecorder()
