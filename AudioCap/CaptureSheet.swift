@@ -37,7 +37,7 @@ struct CaptureSheet: View {
                 )
             }
         }
-        .frame(minWidth: 640, minHeight: 540)
+        .frame(minWidth: 640, minHeight: 560)
         .sheet(isPresented: $showSettings) {
             SettingsView(config: config)
         }
@@ -69,6 +69,9 @@ struct CaptureSheet: View {
             Button("Close") { onFinish(nil) }
                 .keyboardShortcut(.cancelAction)
         }
-        .padding(12)
+        // sheet 没有标题栏，内容直接顶到窗口上沿——顶部多留白，标题/按钮才不会贴顶被裁切。
+        .padding(.horizontal, 16)
+        .padding(.top, 22)
+        .padding(.bottom, 12)
     }
 }
