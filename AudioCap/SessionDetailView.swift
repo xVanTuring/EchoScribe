@@ -17,6 +17,9 @@ struct SessionDetailView: View {
     /// 历史会话「再录一段」正在重新解析/挂载源进程时置真，避免重复点击。
     @State private var isPreparingTake = false
 
+    /// 所有「Re-transcribe」按钮统一用这个图标（头部、每条 take 行都一致）。
+    private let retranscribeIcon = "arrow.triangle.2.circlepath"
+
     /// 这个会话是不是正被 live 采集编排器录着（当前 take 正在录音）。
     private var isLiveRecording: Bool { live.isRecording && live.sessionID == sessionID }
     /// 录完一段但 tap 还挂着（可「再录一段」，切走会话时才 detach 释放）。
@@ -190,14 +193,14 @@ struct SessionDetailView: View {
             Button {
                 runner.retranscribeOffline(sessionID: session.id, store: store)
             } label: {
-                Label("Re-transcribe", systemImage: "wand.and.stars")
+                Label("Re-transcribe", systemImage: retranscribeIcon)
             }
             .help("The live captions' timeline is a draft estimated from recording time. Offline re-transcription replaces it with the server's sentence-level timestamps for higher accuracy.")
         } else if session.mode == .offline, session.takes.count == 1, let take = session.takes.first, isPlayable(session) {
             Button {
                 runner.retry(sessionID: session.id, take: take, store: store)
             } label: {
-                Label("Re-transcribe", systemImage: "arrow.triangle.2.circlepath")
+                Label("Re-transcribe", systemImage: retranscribeIcon)
             }
             .help("Re-run offline transcription for this recording.")
         }
@@ -241,7 +244,11 @@ struct SessionDetailView: View {
     private func actionButton(session: SessionRecord, take: TakeRecord) -> some View {
         switch take.status {
         case .done:
-            Button("Re-transcribe") { runner.retry(sessionID: session.id, take: take, store: store) }
+            Button {
+                runner.retry(sessionID: session.id, take: take, store: store)
+            } label: {
+                Label("Re-transcribe", systemImage: retranscribeIcon)
+            }
         case .failed:
             Button("Retry") { runner.retry(sessionID: session.id, take: take, store: store) }
         default:
