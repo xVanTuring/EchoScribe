@@ -260,6 +260,11 @@ struct SessionListView: View {
     /// 行本身也是落点——拖到某行 = 归入该行所属分组，等于把整个分组区域都变成可放置的大目标。
     private func sessionRow(_ session: SessionRecord) -> some View {
         SessionRow(session: session)
+            // 行间距挪进落点内部：把 listRowInsets 清零、间距用内部 padding 撑，让 contentShape
+            // 覆盖整格（含原本是死区的行边距）。相邻行的落点因此首尾相接，gap 也是激活/可放置的。
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
             .contextMenu {
                 Button("Rename") {
@@ -303,6 +308,7 @@ struct SessionListView: View {
             // 关键：显式按会话 id 打 tag。给行加了 draggable/dropDestination 后，List 无法再从
             // ForEach 元素自动推断选择身份，点选会错位到别的行；用 .tag 把选择值钉死在会话 id 上。
             .tag(session.id)
+            .listRowInsets(EdgeInsets())
     }
 
     /// 设置/清除高亮落点。进入时立刻点亮并取消待清除；离开时**不立刻清**——相邻落点之间有一帧
@@ -391,7 +397,8 @@ struct SessionListView: View {
             .buttonStyle(.plain)
             .help(collapsed ? "Expand" : "Collapse")
         }
-        .padding(.vertical, 2)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 4)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
         .background(dropHighlight(dropTarget == .group(group.id)))
@@ -412,6 +419,7 @@ struct SessionListView: View {
         } isTargeted: { targeted in
             setDropTarget(.group(group.id), active: targeted)
         }
+        .listRowInsets(EdgeInsets())
     }
 
     /// 「未分组」Section 的头（仅在存在分组时显示）：既是分区标题，也是「拖出分组」的落点。
@@ -420,7 +428,8 @@ struct SessionListView: View {
             Text("Ungrouped")
             Spacer(minLength: 0)
         }
-        .padding(.vertical, 2)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 4)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
         .background(dropHighlight(dropTarget == .ungrouped))
@@ -431,6 +440,7 @@ struct SessionListView: View {
         } isTargeted: { targeted in
             setDropTarget(.ungrouped, active: targeted)
         }
+        .listRowInsets(EdgeInsets())
     }
 
     /// 空分组的占位行：也是该分组的拖拽落点，方便把第一条会话拖进一个还空着的分组。
@@ -439,7 +449,8 @@ struct SessionListView: View {
             .font(.caption)
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.vertical, 2)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
             .contentShape(Rectangle())
             .background(dropHighlight(dropTarget == .group(group.id)))
             .dropDestination(for: SessionTransfer.self) { items, _ in
@@ -449,6 +460,7 @@ struct SessionListView: View {
             } isTargeted: { targeted in
                 setDropTarget(.group(group.id), active: targeted)
             }
+            .listRowInsets(EdgeInsets())
     }
 }
 
