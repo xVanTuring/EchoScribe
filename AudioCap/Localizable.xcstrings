@@ -1991,6 +1991,16 @@
         }
       }
     },
+    "Ungrouped": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未分组"
+          }
+        }
+      }
+    },
     "Unknown error": {
       "localizations": {
         "zh-Hans": {

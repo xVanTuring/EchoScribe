@@ -1,5 +1,26 @@
 import SwiftUI
 import AppKit
+import UniformTypeIdentifiers
+
+/// 侧栏内部拖拽会话到分组用的自定义类型。用**专属 UTType**（而不是 String/URL）承载，
+/// 才不会跟「拖音视频文件到侧栏导入」（`dropDestination(for: URL.self)`）互相误接。
+/// 在 Info.plist 的 UTExportedTypeDeclarations 里声明，避免运行时「未声明类型」警告。
+extension UTType {
+    static let echoScribeSession = UTType(exportedAs: "tech.xvanturing.EchoScribe.session")
+}
+
+struct SessionTransfer: Codable, Transferable {
+    let sessionID: UUID
+    static var transferRepresentation: some TransferRepresentation {
+        CodableRepresentation(contentType: .echoScribeSession)
+    }
+}
+
+/// 当前正被拖到的落点（用于高亮）：某个分组，或未分组区。
+private enum SessionDropTarget: Equatable {
+    case group(UUID)
+    case ungrouped
+}
 
 /// 应用主界面：以会话为中心的单窗口。侧栏是所有持久化 session（按更新时间倒序），
 /// 选中查看详情；工具栏「＋」弹出录制/导入面板、齿轮进设置；右键重命名/删除。
@@ -15,6 +36,8 @@ struct SessionListView: View {
 
     @State private var isDropTargeted = false
     @State private var showBatchExport = false
+    /// 拖拽会话时当前高亮的落点（分组头 / 未分组头 / 组内行）。
+    @State private var dropTarget: SessionDropTarget?
 
     // 重命名会话：右键菜单触发一个带输入框的 alert。
     @State private var renamingSessionID: UUID?
@@ -64,24 +87,33 @@ struct SessionListView: View {
     var body: some View {
         NavigationSplitView {
             List(selection: $selection) {
-                // 未分组会话平铺在顶部；每个分组是一个可折叠的 Section。
-                ForEach(ungroupedSessions) { session in
-                    sessionRow(session)
-                }
-                ForEach(store.groups) { group in
+                if store.groups.isEmpty {
+                    // 还没有任何分组：会话纯平铺，保持原样（没有可拖入的落点）。
+                    ForEach(ungroupedSessions) { session in
+                        sessionRow(session)
+                    }
+                } else {
+                    // 有分组后，未分组也单列一段并给个「未分组」头——它同时是「拖出分组」的落点。
                     Section {
-                        let members = sessions(in: group)
-                        if members.isEmpty {
-                            Text("Empty group — move sessions here")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        } else {
-                            ForEach(members) { session in
-                                sessionRow(session)
-                            }
+                        ForEach(ungroupedSessions) { session in
+                            sessionRow(session)
                         }
                     } header: {
-                        groupHeader(group)
+                        ungroupedHeader
+                    }
+                    ForEach(store.groups) { group in
+                        Section {
+                            let members = sessions(in: group)
+                            if members.isEmpty {
+                                emptyGroupRow(group)
+                            } else {
+                                ForEach(members) { session in
+                                    sessionRow(session)
+                                }
+                            }
+                        } header: {
+                            groupHeader(group)
+                        }
                     }
                 }
             }
@@ -217,9 +249,11 @@ struct SessionListView: View {
 
     // MARK: - 行 / 分组头
 
-    /// 一行会话（含右键菜单：重命名 / 移动到分组 / 在访达显示 / 删除）。
+    /// 一行会话：可拖拽（拖到分组头 / 未分组头 / 组内其它行来归组），右键菜单同样能移动分组。
+    /// 行本身也是落点——拖到某行 = 归入该行所属分组，等于把整个分组区域都变成可放置的大目标。
     private func sessionRow(_ session: SessionRecord) -> some View {
         SessionRow(session: session)
+            .contentShape(Rectangle())
             .contextMenu {
                 Button("Rename") {
                     renameDraft = session.title
@@ -234,6 +268,34 @@ struct SessionListView: View {
                     if selection == session.id { selection = nil }
                 }
             }
+            .draggable(SessionTransfer(sessionID: session.id))
+            .dropDestination(for: SessionTransfer.self) { items, _ in
+                for it in items where it.sessionID != session.id {
+                    store.setGroup(sessionID: it.sessionID, to: session.groupID)
+                }
+                return true
+            } isTargeted: { targeted in
+                setDropTarget(session.groupID.map(SessionDropTarget.group) ?? .ungrouped, active: targeted)
+            }
+            // 关键：显式按会话 id 打 tag。给行加了 draggable/dropDestination 后，List 无法再从
+            // ForEach 元素自动推断选择身份，点选会错位到别的行；用 .tag 把选择值钉死在会话 id 上。
+            .tag(session.id)
+    }
+
+    /// 设置/清除高亮落点：进入时点亮该落点，离开时只清掉「还是自己」的那个（避免行间快速穿梭时错清）。
+    private func setDropTarget(_ target: SessionDropTarget, active: Bool) {
+        if active {
+            dropTarget = target
+        } else if dropTarget == target {
+            dropTarget = nil
+        }
+    }
+
+    /// 拖拽落点高亮背景。
+    @ViewBuilder
+    private func dropHighlight(_ active: Bool) -> some View {
+        RoundedRectangle(cornerRadius: 6)
+            .fill(Color.accentColor.opacity(active ? 0.18 : 0))
     }
 
     /// 「移动到分组」子菜单：新建分组、切到已有分组（打勾表示当前所属）、移出分组。
@@ -268,7 +330,8 @@ struct SessionListView: View {
         }
     }
 
-    /// 分组 Section 的头：名字 + 成员数，右键可重命名 / 删除分组（删组不删会话）。
+    /// 分组 Section 的头：名字 + 成员数，右键可重命名 / 删除分组（删组不删会话）；
+    /// 也是拖拽落点——把会话拖到这里就归入该分组。
     private func groupHeader(_ group: SessionGroup) -> some View {
         HStack {
             Text(group.name)
@@ -277,6 +340,10 @@ struct SessionListView: View {
                 .foregroundStyle(.tertiary)
                 .monospacedDigit()
         }
+        .padding(.vertical, 2)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .background(dropHighlight(dropTarget == .group(group.id)))
         .contextMenu {
             Button("Rename Group") {
                 groupRenameDraft = group.name
@@ -286,6 +353,50 @@ struct SessionListView: View {
                 store.deleteGroup(group.id)
             }
         }
+        .dropDestination(for: SessionTransfer.self) { items, _ in
+            for it in items { store.setGroup(sessionID: it.sessionID, to: group.id) }
+            return !items.isEmpty
+        } isTargeted: { targeted in
+            setDropTarget(.group(group.id), active: targeted)
+        }
+    }
+
+    /// 「未分组」Section 的头（仅在存在分组时显示）：既是分区标题，也是「拖出分组」的落点。
+    private var ungroupedHeader: some View {
+        HStack {
+            Text("Ungrouped")
+            Spacer()
+            Text("\(ungroupedSessions.count)")
+                .foregroundStyle(.tertiary)
+                .monospacedDigit()
+        }
+        .padding(.vertical, 2)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .background(dropHighlight(dropTarget == .ungrouped))
+        .dropDestination(for: SessionTransfer.self) { items, _ in
+            for it in items { store.setGroup(sessionID: it.sessionID, to: nil) }
+            return !items.isEmpty
+        } isTargeted: { targeted in
+            setDropTarget(.ungrouped, active: targeted)
+        }
+    }
+
+    /// 空分组的占位行：也是该分组的拖拽落点，方便把第一条会话拖进一个还空着的分组。
+    private func emptyGroupRow(_ group: SessionGroup) -> some View {
+        Text("Empty group — move sessions here")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 2)
+            .contentShape(Rectangle())
+            .background(dropHighlight(dropTarget == .group(group.id)))
+            .dropDestination(for: SessionTransfer.self) { items, _ in
+                for it in items { store.setGroup(sessionID: it.sessionID, to: group.id) }
+                return !items.isEmpty
+            } isTargeted: { targeted in
+                setDropTarget(.group(group.id), active: targeted)
+            }
     }
 }
 

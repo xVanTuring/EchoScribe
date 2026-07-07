@@ -12,5 +12,21 @@
 		<key>NSAllowsArbitraryLoads</key>
 		<true/>
 	</dict>
+	<!-- 侧栏内部拖拽会话到分组用的私有 UTType（见 SessionListView.SessionTransfer） -->
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>tech.xvanturing.EchoScribe.session</string>
+			<key>UTTypeDescription</key>
+			<string>EchoScribe Session Reference</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict/>
+		</dict>
+	</array>
 </dict>
 </plist>
