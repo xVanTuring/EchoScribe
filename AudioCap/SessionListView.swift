@@ -268,7 +268,22 @@ struct SessionListView: View {
                     if selection == session.id { selection = nil }
                 }
             }
-            .draggable(SessionTransfer(sessionID: session.id))
+            .draggable(SessionTransfer(sessionID: session.id)) {
+                // 自定义拖拽预览：默认快照是 SessionRow 的透明底，拖起来只飘着文字/图标。
+                // 这里给一个不透明的圆角底 + 描边，拖动时是一张清楚的小卡片。
+                HStack(spacing: 8) {
+                    Image(systemName: session.mode == .realtime ? "waveform.badge.mic" : "doc.text.magnifyingglass")
+                        .foregroundStyle(.secondary)
+                    Text(session.title).lineLimit(1)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(
+                    RoundedRectangle(cornerRadius: 8)
+                        .fill(Color(nsColor: .controlBackgroundColor))
+                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator))
+                )
+            }
             .dropDestination(for: SessionTransfer.self) { items, _ in
                 for it in items where it.sessionID != session.id {
                     store.setGroup(sessionID: it.sessionID, to: session.groupID)
